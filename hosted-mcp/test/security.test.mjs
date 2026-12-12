@@ -347,6 +347,28 @@ test('enabled telemetry exports from the real Worker runtime without leaking cre
   assert(span.attributes.some(({ key, value }) => key === 'http.response.status_code' && Number(value.intValue) === 200));
 });
 
+test('telemetry health is public, exports before acknowledging, and rejects unsupported methods', async () => {
+  const before = telemetryPayloads.length;
+  for (const method of ['GET', 'HEAD']) {
+    const response = await request('/.well-known/telemetry-health?credential=never-echo', { method });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.equal(response.headers['x-content-type-options'], 'nosniff');
+    assert.equal(response.headers['x-frame-options'], 'DENY');
+    if (method === 'HEAD') assert.equal(response.body, null);
+    assert(!JSON.stringify(response.body).includes('never-echo'));
+    assert(!JSON.stringify(response.body).includes('local-test-ingestion'));
+  }
+  const probes = telemetryPayloads.slice(before).flatMap(({ text }) => JSON.parse(text).resourceSpans)
+    .flatMap(resource => resource.scopeSpans).filter(scope => scope.scope.name === 'pillowfort.telemetry');
+  assert.equal(probes.length, 2, 'Each successful health response requires its own completed export.');
+  assert(probes.every(scope => scope.spans.length === 1 && scope.spans[0].name === 'telemetry.probe'));
+  const response = await request('/.well-known/telemetry-health', { method: 'POST' });
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.allow, 'GET, HEAD');
+  assert.equal(response.headers['cache-control'], 'no-store');
+});
+
 test('MCP metadata and tool arguments are bounded before validation without losing a principal', async () => {
   const key = await issue('request-limits');
   const oversized = { ...discovery, params: { _meta: { icons: Array(200_000).fill(null) } } };

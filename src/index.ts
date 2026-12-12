@@ -5,7 +5,7 @@ import { FORT_PASS_CHECKOUT_PATH, FORT_PASS_CODE_PATH, FORT_PASS_REDEEM_PATH, FO
 import { readByteLimitedText } from "./requestBody";
 import { blockedProbeResponse, isDiscordActivityRequest, logBlockedProbe, logRateLimitedOpsEvent, probeReasonForPath, withSecurityHeaders, type SecurityHeaderMode } from "./security";
 import { createFortPassStripeCheckoutSession, createStripeFulfillmentClaimToken, normalizeStripeCheckoutSessionId, normalizeStripeRedemptionRequest, resolveFortPassCheckoutSession, resolveFortPassEntitlementFromStripeEvent, resolveFortPassRevocationFromStripeEvent, stripeFulfillmentSessionKey, stripeRevocationEventKey, verifyStripeWebhookSignature, type StripeFortPassRevocationReason } from "./stripe";
-import { withOperationalTelemetry, type TelemetryEnv } from "./telemetry";
+import { telemetryHealthResponse, withOperationalTelemetry, type TelemetryEnv } from "./telemetry";
 
 export interface Env extends TelemetryEnv {
   ROOM: DurableObjectNamespace;
@@ -478,6 +478,16 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
       status: 308,
       headers: { location: destination.href, "cache-control": "no-store" },
     });
+  }
+
+  if (url.pathname === "/.well-known/telemetry-health") {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new Response(null, { status: 405, headers: { allow: "GET, HEAD", "cache-control": "no-store" } });
+    }
+    const response = await telemetryHealthResponse("pillowfort.app", env);
+    return request.method === "HEAD"
+      ? new Response(null, { status: response.status, headers: response.headers })
+      : response;
   }
 
   const probeReason = probeReasonForPath(url.pathname);

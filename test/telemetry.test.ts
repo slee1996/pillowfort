@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import type { Server } from "bun";
 import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { SDK_INFO } from "@opentelemetry/core";
-import { recordRoomActivity, withMcpToolTelemetry, withOperationalTelemetry, type TelemetryEnv } from "../src/telemetry";
+import { recordRoomActivity, telemetryHealthResponse, withMcpToolTelemetry, withOperationalTelemetry, type TelemetryEnv } from "../src/telemetry";
 
 type Attribute = { key: string; value: { stringValue?: string; intValue?: number | string } };
 type WireSpan = {
@@ -37,16 +37,25 @@ const PRIVATE = "PRIVATE-room-session-operator-message-artwork-99d5a4";
 const AUTH = "Basic b3RlbDp0ZXN0LW9ubHktcGFzc3dvcmQ=";
 const PARENT_TRACE = "11111111111111111111111111111111";
 const PARENT_SPAN = "2222222222222222";
+
+function loss(cause: string, scope = "pillowfort.operational", service = "pillowfort.app") {
+  return { event: "telemetry.export_failed", service, scope, cause, dropped_spans: 1 };
+}
 let receiver: Server<undefined>;
 let env: TelemetryEnv;
 let received: Received[];
 let pending: Promise<unknown>[];
 let reply: (request: Request) => Response | Promise<Response>;
+let diagnostics: string[];
+let restoreWarning: () => void;
 const ctx = { waitUntil(promise: Promise<unknown>) { pending.push(promise); } };
 
 beforeEach(() => {
   received = [];
   pending = [];
+  diagnostics = [];
+  const warning = spyOn(console, "warn").mockImplementation(message => { diagnostics.push(String(message)); });
+  restoreWarning = () => warning.mockRestore();
   reply = () => new Response("{}", { headers: { "content-type": "application/json" } });
   receiver = Bun.serve({
     hostname: "127.0.0.1",
@@ -76,6 +85,7 @@ beforeEach(() => {
 afterEach(async () => {
   await Promise.allSettled(pending);
   await receiver.stop(true);
+  restoreWarning();
 });
 
 describe("operational OTLP privacy boundary", () => {
@@ -166,6 +176,7 @@ describe("operational OTLP privacy boundary", () => {
       ["pillowfort.app", "/my-private-custom-room"], ["pillowfort.app", "/room/private"],
       ["pillowfort.app", "/__pillowfort/room-status"], ["pillowfort.app", "/analytics"],
       ["pillowfort.app", "/assets/main.js"], ["pillowfort.app", "/api/unknown"],
+      ["pillowfort.app", "/.well-known/telemetry-health"], ["pillowfort.hosted-mcp", "/.well-known/telemetry-health"],
       ["pillowfort.hosted-mcp", "/mcp/private"],
       ["pillowfort.hosted-mcp", "/admin/keys/not-a-uuid"], ["pillowfort.hosted-mcp", "/oauth/private"],
     ];
@@ -226,7 +237,7 @@ describe("operational OTLP privacy boundary", () => {
   });
 
   it("records server failures but does not call expected 4xx client responses internal errors", async () => {
-    for (const status of [401, 503]) {
+    for (const status of [401, 500, 503]) {
       await withOperationalTelemetry("pillowfort.hosted-mcp", new Request("https://mcp.test/mcp"), env, ctx, () => new Response(PRIVATE, { status }));
       await Promise.all(pending);
     }
@@ -234,8 +245,10 @@ describe("operational OTLP privacy boundary", () => {
     expect(attributes(spans[0].attributes)["error.type"]).toBeUndefined();
     expect(spans[0].status?.code ?? 0).toBe(0);
     expect(attributes(spans[1].attributes)["error.type"]).toBe("internal_error");
-    expect(attributes(spans[1].attributes)["http.response.status_code"]).toBe(503);
+    expect(attributes(spans[1].attributes)["http.response.status_code"]).toBe(500);
     expect(spans[1].status?.code).toBe(2);
+    expect(attributes(spans[2].attributes)["http.response.status_code"]).toBe(503);
+    expect(spans[2].status?.code).toBe(2);
   });
 
   it("does no export work for disabled, unsampled, or malformed configuration", async () => {
@@ -294,36 +307,97 @@ describe("operational OTLP privacy boundary", () => {
     expect(received.every(item => !item.text.includes(PRIVATE))).toBe(true);
   });
 
-  it("returns before ingestion completes and drops overflow without a cross-request queue", async () => {
+  it("reports fixed-content export losses without exposing receiver or business data", async () => {
+    reply = () => new Response(PRIVATE, { status: 503 });
+    const response = new Response(PRIVATE, { status: 202 });
+    expect(await withOperationalTelemetry("pillowfort.app", new Request("https://app.test/"), env, ctx, () => response)).toBe(response);
+    await Promise.all(pending);
+    expect(diagnostics.map(value => JSON.parse(value))).toEqual([loss("http_status")]);
+    expect(diagnostics.join("")).not.toContain(PRIVATE);
+    expect(diagnostics.join("")).not.toContain(AUTH);
+    expect(diagnostics.join("")).not.toContain(String(receiver.port));
+  });
+
+  it("exports all twenty burst requests through at most eight request-owned sends", async () => {
+    let active = 0;
+    let peak = 0;
+    reply = async () => {
+      active += 1;
+      peak = Math.max(peak, active);
+      // Integration boundary: exercise real request-owned admission against a 150ms HTTP receiver.
+      await Bun.sleep(150);
+      active -= 1;
+      return new Response("{}");
+    };
+    const responses = Array.from({ length: 20 }, (_, index) => new Response(String(index), { status: 202 }));
+    const results = await Promise.all(responses.map(response =>
+      withOperationalTelemetry("pillowfort.app", new Request("https://app.test/"), env, ctx, () => response)));
+    expect(results).toEqual(responses);
+    await Promise.all(pending);
+    expect(received).toHaveLength(20);
+    expect(peak).toBeLessThanOrEqual(8);
+    expect(diagnostics).toEqual([]);
+    expect(received.every(item => new TextEncoder().encode(item.text).byteLength <= 8192)).toBe(true);
+  });
+
+  it("bounds pending admissions and reports overflow without delaying business results", async () => {
     const gate = Promise.withResolvers<void>();
     reply = async () => { await gate.promise; return new Response("{}"); };
     try {
-      for (let index = 0; index < 20; index += 1) {
-        const response = new Response(String(index), { status: 202 });
-        // This must finish without releasing the collector response gate.
+      for (let index = 0; index < 280; index += 1) {
+        const response = new Response(PRIVATE, { status: 202 });
         expect(await withOperationalTelemetry("pillowfort.app", new Request("https://app.test/"), env, ctx, () => response)).toBe(response);
       }
+      expect(diagnostics.map(value => JSON.parse(value))).toEqual(
+        Array.from({ length: 16 }, () => loss("admission_limit")));
     } finally {
       gate.resolve();
     }
     await Promise.all(pending);
-    expect(received).toHaveLength(8);
-    expect(received.every(item => new TextEncoder().encode(item.text).byteLength <= 8192)).toBe(true);
+    expect(received).toHaveLength(264);
   });
 
-  it("finishes request-owned export work when ingestion stalls", async () => {
+  it("expires request-owned admission timers and reports the fixed timeout cause", async () => {
+    const gate = Promise.withResolvers<void>();
+    reply = async () => { await gate.promise; return new Response("{}"); };
+    for (let index = 0; index < 8; index += 1) {
+      await withOperationalTelemetry("pillowfort.app", new Request("https://app.test/"), env, ctx, () => new Response("ok"));
+    }
+    const clock = spyOn(performance, "now").mockReturnValue(0);
+    try {
+      const response = new Response(PRIVATE);
+      expect(await withOperationalTelemetry("pillowfort.app", new Request("https://app.test/"), env, ctx, () => response)).toBe(response);
+      clock.mockReturnValue(5001);
+      await pending[8];
+      expect(diagnostics.map(value => JSON.parse(value))).toEqual([loss("admission_timeout")]);
+    } finally {
+      clock.mockRestore();
+      gate.resolve();
+    }
+    await Promise.all(pending);
+    expect(received).toHaveLength(8);
+  });
+
+  it("times out stalled request-owned exports and reports unhealthy without changing business responses", async () => {
     const gate = Promise.withResolvers<void>();
     reply = async () => { await gate.promise; return new Response("{}"); };
     try {
       const response = new Response(PRIVATE);
       expect(await withOperationalTelemetry("pillowfort.app", new Request("https://app.test/"), env, ctx, () => response)).toBe(response);
+      const health = telemetryHealthResponse("pillowfort.app", env);
       await Promise.all(pending);
-      expect(received).toHaveLength(1);
+      const healthResponse = await health;
+      expect(healthResponse.status).toBe(503);
+      expect(await healthResponse.text()).toBe("unavailable\n");
+      expect(received).toHaveLength(2);
+      expect(diagnostics.map(value => JSON.parse(value)).sort((a, b) => a.scope.localeCompare(b.scope))).toEqual([
+        loss("send_timeout"), loss("send_timeout", "pillowfort.telemetry"),
+      ]);
       // The timeout released its slot; a later request can export normally.
       reply = () => new Response("{}");
       await withOperationalTelemetry("pillowfort.app", new Request("https://app.test/"), env, ctx, () => new Response("after timeout"));
       await Promise.all(pending);
-      expect(received).toHaveLength(2);
+      expect(received).toHaveLength(3);
     } finally {
       gate.resolve();
     }
@@ -492,7 +566,7 @@ describe("hosted MCP tool OTLP privacy boundary", () => {
       ["INVALID_INPUT", "invalid_input"], ["invalid-input", "invalid_input"], ["SIZE_LIMIT", "invalid_input"],
       ["UNKNOWN_TOOL", "unknown_tool"], ["BUSY", "busy"], ["busy", "busy"],
       ["SESSION_LIMIT", "quota"], ["PRINCIPAL_SESSION_LIMIT", "quota"], ["SESSION_CAPACITY", "quota"],
-      ["SESSION_START_RATE", "quota"], ["DAILY_SESSION_BUDGET", "quota"],
+      ["SESSION_START_RATE", "quota"], ["DAILY_SESSION_BUDGET", "quota"], ["RATE_LIMIT", "quota"],
       ["TIMEOUT", "timeout"], ["reconnecting", "connection"], ["delivery-unavailable", "connection"],
       ["SESSION_CLOSED", "session"], ["SESSION_NOT_FOUND", "session"], ["CLOSED", "session"],
       ["INTERNAL_ERROR", "internal"], ["INVALID_CAPABILITIES", "internal"], ["INVALID_LEASE", "internal"],
@@ -528,6 +602,24 @@ describe("hosted MCP tool OTLP privacy boundary", () => {
     await withMcpToolTelemetry(env, ctx, "session_list", async () => ({ ok: true }));
     await Promise.all(pending);
     expect(received).toHaveLength(6);
+  });
+
+  it("exports one count per room transition and tool invocation during a zero-sampling burst", async () => {
+    env.OTEL_SAMPLE_RATE = "0";
+    await Promise.all(Array.from({ length: 20 }, async () => {
+      await withOperationalTelemetry("pillowfort.app", new Request("https://app.test/"), env, ctx, () => new Response("ok"));
+      recordRoomActivity(env, ctx, "member.admitted");
+      const result = { ok: true, data: PRIVATE };
+      expect(await withMcpToolTelemetry(env, ctx, "session_list", async () => result)).toBe(result);
+    }));
+    await Promise.all(pending);
+    const scopes = received.map(wire => wire.envelope.resourceSpans[0].scopeSpans[0]);
+    expect(scopes).toHaveLength(40);
+    expect(scopes.filter(scope => scope.scope.name === "pillowfort.volume")).toHaveLength(20);
+    expect(scopes.filter(scope => scope.scope.name === "pillowfort.mcp.tools")).toHaveLength(20);
+    expect(scopes.every(scope => scope.spans.length === 1)).toBe(true);
+    expect(diagnostics).toEqual([]);
+    expect(received.every(wire => !wire.text.includes(PRIVATE))).toBe(true);
   });
 
   it("executes once without exporting when telemetry is disabled or its configuration is invalid", async () => {
@@ -594,5 +686,141 @@ describe("hosted MCP tool OTLP privacy boundary", () => {
       expect(attributes(wire.envelope.resourceSpans[0].scopeSpans[0].spans[0].attributes)["pillowfort.error"]).toBe("internal");
       expect(wire.text).not.toContain(PRIVATE);
     }
+  });
+});
+
+describe("telemetry export health", () => {
+  it("always exports exactly one fixed probe per service even with sampling zero", async () => {
+    env.OTEL_SAMPLE_RATE = "0";
+    for (const service of ["pillowfort.app", "pillowfort.hosted-mcp"] as const) {
+      const response = await telemetryHealthResponse(service, env);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.text()).toBe("ok\n");
+      const resource = received[received.length - 1].envelope.resourceSpans[0];
+      expect(attributes(resource.resource.attributes)).toEqual({ "service.name": service, "deployment.environment.name": "test" });
+      const scope = resource.scopeSpans[0];
+      expect(scope.scope.name).toBe("pillowfort.telemetry");
+      expect(scope.spans).toHaveLength(1);
+      expect(scope.spans[0].name).toBe("telemetry.probe");
+      expect(scope.spans[0].kind).toBe(1);
+      expect(scope.spans[0].attributes ?? []).toEqual([]);
+    }
+    expect(received).toHaveLength(2);
+    expect(pending).toEqual([]);
+  });
+
+  it("fails closed with a generic response for disabled or malformed configuration", async () => {
+    for (const config of [
+      { OTEL_ENABLED: "false" }, { OTEL_ENABLED: undefined },
+      { OTEL_EXPORTER_OTLP_ENDPOINT: PRIVATE }, { OTEL_EXPORTER_OTLP_HEADERS: "Authorization=%GG" },
+      { OTEL_SAMPLE_RATE: "NaN" }, { OTEL_DEPLOYMENT_ENVIRONMENT: PRIVATE },
+    ]) {
+      const response = await telemetryHealthResponse("pillowfort.app", { ...env, ...config });
+      expect(response.status).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.text()).toBe("unavailable\n");
+    }
+    expect(received).toEqual([]);
+  });
+
+  it("awaits the real ACK and rejects non-2xx responses without redirecting credentials", async () => {
+    for (const status of [401, 503, 307]) {
+      reply = () => new Response(PRIVATE, { status, headers: { location: `http://127.0.0.1:${receiver.port}/escaped` } });
+      const response = await telemetryHealthResponse("pillowfort.hosted-mcp", env);
+      expect(response.status).toBe(503);
+      expect(await response.text()).toBe("unavailable\n");
+    }
+    expect(received).toHaveLength(3);
+    expect(received.every(item => item.path === "/v1/traces")).toBe(true);
+    expect(diagnostics.map(value => JSON.parse(value))).toEqual(
+      Array.from({ length: 3 }, () => loss("http_status", "pillowfort.telemetry", "pillowfort.hosted-mcp")));
+  });
+
+  it("rejects partially refused and malformed ACKs without leaking collector error content", async () => {
+    for (const rejectedSpans of [1, "1"]) {
+      reply = () => Response.json({ partialSuccess: { rejectedSpans, errorMessage: PRIVATE } });
+      const response = await telemetryHealthResponse("pillowfort.app", env);
+      expect(response.status).toBe(503);
+      expect(await response.text()).toBe("unavailable\n");
+    }
+    for (const body of [PRIVATE, "[]", '{"partialSuccess":{"rejectedSpans":"-1"}}']) {
+      reply = () => new Response(body);
+      expect((await telemetryHealthResponse("pillowfort.app", env)).status).toBe(503);
+    }
+    expect(diagnostics.map(value => JSON.parse(value))).toEqual([
+      loss("partial_rejection", "pillowfort.telemetry"), loss("partial_rejection", "pillowfort.telemetry"),
+      ...Array.from({ length: 3 }, () => loss("malformed_ack", "pillowfort.telemetry")),
+    ]);
+    expect(diagnostics.join("")).not.toContain(PRIVATE);
+    expect(received).toHaveLength(5); // No retry, including a partially accepted response.
+  });
+
+  it("accepts empty and zero-rejection OTLP ACKs", async () => {
+    for (const body of ["", "{}", '{"partialSuccess":{"rejectedSpans":"0"}}']) {
+      reply = () => new Response(body);
+      expect((await telemetryHealthResponse("pillowfort.app", env)).status).toBe(200);
+    }
+    expect(diagnostics).toEqual([]);
+  });
+
+  it("cancels an oversized ACK at the byte bound without exposing its contents", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode(PRIVATE.repeat(200))); },
+      cancel() { cancelled = true; },
+    });
+    const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(body));
+    try {
+      const response = await telemetryHealthResponse("pillowfort.app", env);
+      expect(response.status).toBe(503);
+      expect(await response.text()).toBe("unavailable\n");
+      expect(cancelled).toBe(true);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(diagnostics.map(value => JSON.parse(value))).toEqual([loss("malformed_ack", "pillowfort.telemetry")]);
+      expect(diagnostics.join("")).not.toContain(PRIVATE);
+    } finally {
+      fetcher.mockRestore();
+    }
+  });
+
+  it("cancels a malformed UTF-8 ACK that keeps its stream open", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new Uint8Array([0xff])); },
+      cancel() { cancelled = true; },
+    });
+    const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(body));
+    try {
+      expect((await telemetryHealthResponse("pillowfort.app", env)).status).toBe(503);
+      expect(cancelled).toBe(true);
+      expect(diagnostics.map(value => JSON.parse(value))).toEqual([loss("malformed_ack", "pillowfort.telemetry")]);
+    } finally {
+      fetcher.mockRestore();
+    }
+  });
+
+  it("reports transport failure without returning private error details", async () => {
+    const failure = spyOn(globalThis, "fetch").mockRejectedValue(new Error(PRIVATE));
+    try {
+      const response = await telemetryHealthResponse("pillowfort.app", env);
+      expect(response.status).toBe(503);
+      expect(await response.text()).toBe("unavailable\n");
+      expect(diagnostics.map(value => JSON.parse(value))).toEqual([loss("transport", "pillowfort.telemetry")]);
+    } finally {
+      failure.mockRestore();
+    }
+  });
+
+  it("keeps observability/collector.yaml MCP tool allowlist aligned with docs/agents/tools.json", async () => {
+    const collectorYaml = await Bun.file(new URL("../observability/collector.yaml", import.meta.url)).text();
+    const toolsJson = await Bun.file(new URL("../docs/agents/tools.json", import.meta.url)).json() as {
+      tools: Array<{ name: string }>;
+    };
+    const match = collectorYaml.match(/IsMatch\(span\.attributes\["pillowfort\.tool"\], "\^\(([^)]+)\)\$"\)/);
+    expect(match).not.toBeNull();
+    const allowed = match![1].split("|").filter((name) => name !== "_unknown").sort();
+    const catalogNames = toolsJson.tools.map((tool) => tool.name).sort();
+    expect(allowed).toEqual(catalogNames);
   });
 });

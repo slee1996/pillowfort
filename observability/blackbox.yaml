@@ -1,0 +1,17 @@
+modules:
+  telemetry_health:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      body_size_limit: 1KB
+      headers:
+        Cache-Control: no-cache
+        User-Agent: Pillowfort-OTel/1.0
+      fail_if_header_not_matches:
+        - header: Cache-Control
+          regexp: '(^|,|\s)no-store($|,|\s)'

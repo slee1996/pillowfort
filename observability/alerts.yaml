@@ -1,0 +1,102 @@
+groups:
+  - name: pillowfort-telemetry-coverage
+    interval: 15s
+    rules:
+      # Independent inventory: disappearing targets must not disappear from alerts.
+      - record: pillowfort:telemetry_producer_expected
+        expr: vector(1)
+        labels:
+          service_name: pillowfort.app
+          deployment_environment_name: production
+      - record: pillowfort:telemetry_producer_expected
+        expr: vector(1)
+        labels:
+          service_name: pillowfort.marketing
+          deployment_environment_name: production
+      - record: pillowfort:telemetry_producer_expected
+        expr: vector(1)
+        labels:
+          service_name: pillowfort.hosted-mcp
+          deployment_environment_name: production
+      - record: pillowfort:telemetry_probe_healthy
+        expr: |
+          pillowfort:telemetry_producer_expected
+          * on (service_name, deployment_environment_name)
+          (max by (service_name, deployment_environment_name) (probe_success{job="pillowfort-telemetry-health"}) == bool 1)
+          or on (service_name, deployment_environment_name)
+          (0 * pillowfort:telemetry_producer_expected)
+      # Record timestamps ONLY when fresh evidence exists, not when an old
+      # persistent counter is scraped again. History is retained for seven days.
+      - record: pillowfort:telemetry_probe_last_success_timestamp_seconds
+        expr: timestamp(pillowfort:telemetry_probe_healthy == 1)
+      - record: pillowfort:telemetry_receipt_advancing
+        expr: |
+          pillowfort:telemetry_producer_expected
+          * on (service_name, deployment_environment_name)
+          (sum by (service_name, deployment_environment_name) (increase(pillowfort_telemetry_calls_total{job="pillowfort-operational"}[2m])) > bool 0)
+          or on (service_name, deployment_environment_name)
+          (0 * pillowfort:telemetry_producer_expected)
+      - record: pillowfort:telemetry_receipt_last_advance_timestamp_seconds
+        expr: timestamp(pillowfort:telemetry_receipt_advancing == 1)
+      - alert: PillowfortTelemetryProducerUnhealthy
+        expr: pillowfort:telemetry_probe_healthy == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Telemetry health probe failed or disappeared for {{ $labels.service_name }}'
+          description: 'No successful public telemetry-health probe for two minutes. Inspect Worker activation/configuration, export loss logs, ingress and collector. Old app counters are not evidence of current coverage.'
+      - alert: PillowfortTelemetryReceiptMissing
+        expr: pillowfort:telemetry_receipt_advancing == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'No fresh telemetry metric receipt for {{ $labels.service_name }}'
+          description: 'The fixed synthetic probe counter has not advanced in the two-minute observation window for three minutes. Check pipeline filtering, connector flush, metric allowlist and scraping even if the HTTP health probe succeeds.'
+
+  - name: pillowfort-collector-health
+    interval: 15s
+    rules:
+      - alert: PillowfortTelemetryScrapeFailed
+        expr: |
+          up{job=~"pillowfort-(collector|operational|blackbox)"} == 0
+          or absent(up{job="pillowfort-collector"})
+          or absent(up{job="pillowfort-operational"})
+          or absent(up{job="pillowfort-blackbox"})
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Telemetry monitoring scrape failed or disappeared ({{ $labels.job }})'
+          description: 'Prometheus cannot scrape an expected collector or blackbox endpoint. Producer coverage may be unknown; check monitoring containers and internal networking.'
+      - alert: PillowfortBlackboxConfigFailed
+        expr: blackbox_exporter_config_last_reload_successful{job="pillowfort-blackbox"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Blackbox exporter configuration reload failed
+          description: 'The probe exporter is not using the requested configuration. Inspect the mounted blackbox.yaml and restart/reload the service.'
+      - alert: PillowfortCollectorRefusedSpans
+        expr: sum(increase(otelcol_receiver_refused_spans{job="pillowfort-collector"}[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Collector refused incoming spans
+          description: 'Incoming spans were refused in the last five minutes. Check memory limits and downstream failures; the signal indicates loss risk, not an exact count of permanently lost product events.'
+      - alert: PillowfortCollectorExportFailed
+        expr: sum(increase(otelcol_exporter_send_failed_spans{job="pillowfort-collector"}[5m])) > 0 or sum(increase(otelcol_exporter_enqueue_failed_spans{job="pillowfort-collector"}[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Collector span export or queue admission failed
+          description: 'A trace export attempt or queue admission failed in the last five minutes. Retries may recover send failures; enqueue failures indicate drops. Check Tempo, queue pressure and collector logs.'
+      - alert: PillowfortCollectorQueuePressure
+        expr: otelcol_exporter_queue_size{job="pillowfort-collector"} / otelcol_exporter_queue_capacity{job="pillowfort-collector"} > 0.8
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Collector exporter queue exceeds 80% capacity ({{ $labels.exporter }})'
+          description: 'Queue occupancy exceeded 80% for two minutes. Check downstream availability before the bounded queue overflows.'

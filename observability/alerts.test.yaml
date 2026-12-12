@@ -1,0 +1,167 @@
+rule_files:
+  - alerts.yaml
+evaluation_interval: 15s
+
+tests:
+  - name: all three healthy producers and advancing receipts
+    interval: 30s
+    input_series:
+      - series: 'probe_success{job="pillowfort-telemetry-health",service_name="pillowfort.app",deployment_environment_name="production"}'
+        values: '1x40'
+      - series: 'probe_success{job="pillowfort-telemetry-health",service_name="pillowfort.marketing",deployment_environment_name="production"}'
+        values: '1x40'
+      - series: 'probe_success{job="pillowfort-telemetry-health",service_name="pillowfort.hosted-mcp",deployment_environment_name="production"}'
+        values: '1x40'
+      - series: 'pillowfort_telemetry_calls_total{job="pillowfort-operational",service_name="pillowfort.app",deployment_environment_name="production"}'
+        values: '0+1x40'
+      - series: 'pillowfort_telemetry_calls_total{job="pillowfort-operational",service_name="pillowfort.marketing",deployment_environment_name="production"}'
+        values: '0+1x40'
+      - series: 'pillowfort_telemetry_calls_total{job="pillowfort-operational",service_name="pillowfort.hosted-mcp",deployment_environment_name="production"}'
+        values: '0+1x40'
+    promql_expr_test:
+      - expr: count(pillowfort:telemetry_probe_healthy == 1)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: count(pillowfort:telemetry_receipt_advancing == 1)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: count(ALERTS{alertname=~"PillowfortTelemetry(ProducerUnhealthy|ReceiptMissing)",alertstate="firing"}) or vector(0)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+
+  - name: disabled failed and missing probes cannot hide behind persistent app counters
+    interval: 30s
+    input_series:
+      # Disabled app and failing marketing endpoint both produce failed probes.
+      # Hosted MCP probe is entirely missing, as with a removed target.
+      - series: 'probe_success{job="pillowfort-telemetry-health",service_name="pillowfort.app",deployment_environment_name="production"}'
+        values: '0x40'
+      - series: 'probe_success{job="pillowfort-telemetry-health",service_name="pillowfort.marketing",deployment_environment_name="production"}'
+        values: '0x40'
+      - series: 'pillowfort_operational_calls_total{job="pillowfort-operational",service_name="pillowfort.app",deployment_environment_name="production"}'
+        values: '900x40'
+      - series: 'pillowfort_operational_calls_total{job="pillowfort-operational",service_name="pillowfort.marketing",deployment_environment_name="production"}'
+        values: '900x40'
+      - series: 'pillowfort_operational_calls_total{job="pillowfort-operational",service_name="pillowfort.hosted-mcp",deployment_environment_name="production"}'
+        values: '900x40'
+      - series: 'pillowfort_telemetry_calls_total{job="pillowfort-operational",service_name="pillowfort.app",deployment_environment_name="production"}'
+        values: '80x40'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PillowfortTelemetryProducerUnhealthy",alertstate="firing"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: count(ALERTS{alertname="PillowfortTelemetryReceiptMissing",alertstate="firing"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: count(pillowfort:telemetry_probe_last_success_timestamp_seconds) or vector(0)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+
+  - name: healthy HTTP ACK without metric pipeline receipt still alerts
+    interval: 30s
+    input_series:
+      - series: 'probe_success{job="pillowfort-telemetry-health",service_name="pillowfort.app",deployment_environment_name="production"}'
+        values: '1x40'
+      - series: 'probe_success{job="pillowfort-telemetry-health",service_name="pillowfort.marketing",deployment_environment_name="production"}'
+        values: '1x40'
+      - series: 'probe_success{job="pillowfort-telemetry-health",service_name="pillowfort.hosted-mcp",deployment_environment_name="production"}'
+        values: '1x40'
+      - series: 'pillowfort_telemetry_calls_total{job="pillowfort-operational",service_name="pillowfort.app",deployment_environment_name="production"}'
+        values: '40x40'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PillowfortTelemetryProducerUnhealthy",alertstate="firing"}) or vector(0)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+      - expr: count(ALERTS{alertname="PillowfortTelemetryReceiptMissing",alertstate="firing"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+
+  - name: producer recovery clears alerts and old success timestamps do not advance
+    interval: 30s
+    input_series:
+      - series: 'probe_success{job="pillowfort-telemetry-health",service_name="pillowfort.app",deployment_environment_name="production"}'
+        values: '1x3 0x15 1x30'
+      - series: 'pillowfort_telemetry_calls_total{job="pillowfort-operational",service_name="pillowfort.app",deployment_environment_name="production"}'
+        values: '0+1x3 3x15 4+1x30'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PillowfortTelemetryProducerUnhealthy",service_name="pillowfort.app",alertstate="firing"})
+        eval_time: 6m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: sum(max_over_time(pillowfort:telemetry_probe_last_success_timestamp_seconds{service_name="pillowfort.app"}[7d]))
+        eval_time: 6m
+        exp_samples:
+          - labels: '{}'
+            value: 105
+      - expr: count(ALERTS{alertname=~"PillowfortTelemetry(ProducerUnhealthy|ReceiptMissing)",service_name="pillowfort.app",alertstate="firing"}) or vector(0)
+        eval_time: 14m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+
+  - name: collector refusal export loss queue threshold scrape failure and recovery
+    interval: 30s
+    input_series:
+      - series: 'up{job="pillowfort-collector",instance="collector:8888"}'
+        values: '1x3 0x14 1x22'
+      - series: 'up{job="pillowfort-operational",instance="collector:8889"}'
+        values: '1x40'
+      - series: 'up{job="pillowfort-blackbox",instance="blackbox:9115"}'
+        values: '1x40'
+      - series: 'otelcol_receiver_refused_spans{job="pillowfort-collector",receiver="otlp"}'
+        values: '0x3 5x36'
+      - series: 'otelcol_exporter_send_failed_spans{job="pillowfort-collector",exporter="otlp_http/tempo"}'
+        values: '0x3 5x36'
+      - series: 'otelcol_exporter_enqueue_failed_spans{job="pillowfort-collector",exporter="otlp_http/tempo"}'
+        values: '0x40'
+      - series: 'otelcol_exporter_queue_size{job="pillowfort-collector",exporter="otlp_http/tempo"}'
+        values: '80x3 90x14 0x22'
+      - series: 'otelcol_exporter_queue_capacity{job="pillowfort-collector",exporter="otlp_http/tempo"}'
+        values: '100x40'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PillowfortCollectorQueuePressure",alertstate="firing"}) or vector(0)
+        eval_time: 1m30s
+        exp_samples:
+          - labels: '{}'
+            value: 0
+      - expr: count(ALERTS{alertname=~"PillowfortCollector(RefusedSpans|ExportFailed|QueuePressure)",alertstate="firing"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: count(ALERTS{alertname="PillowfortTelemetryScrapeFailed",alertstate="firing"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: count(ALERTS{alertname=~"PillowfortCollector.*|PillowfortTelemetryScrapeFailed",alertstate="firing"}) or vector(0)
+        eval_time: 12m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+
+  - name: entirely missing collector scrape targets still alert
+    interval: 30s
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PillowfortTelemetryScrapeFailed",alertstate="firing"})
+        eval_time: 2m
+        exp_samples:
+          - labels: '{}'
+            value: 3

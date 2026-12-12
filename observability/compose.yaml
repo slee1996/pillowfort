@@ -53,6 +53,24 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 1g
 
+  blackbox:
+    image: prom/blackbox-exporter:v0.28.0@sha256:e753ff9f3fc458d02cca5eddab5a77e1c175eee484a8925ac7d524f04366c2fc
+    command:
+      - --config.file=/etc/blackbox/blackbox.yaml
+      - --web.listen-address=:9115
+      - --log.level=warn
+    restart: unless-stopped
+    volumes:
+      - ./blackbox.yaml:/etc/blackbox/blackbox.yaml:ro
+    # Only the prober needs public egress. Collector stays internal-only.
+    networks: [edge, telemetry]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: "0.25"
+    mem_limit: 64m
+    pids_limit: 64
+
   prometheus:
     image: prom/prometheus:v3.14.0@sha256:5ce7540c3c00ef4ab0c9d2c995c6a5b9c421f44b4a115d97a2c7af3b1c21cbb0
     command:
@@ -63,9 +81,10 @@ services:
     restart: unless-stopped
     volumes:
       - ./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - ./alerts.yaml:/etc/prometheus/alerts.yaml:ro
       - prometheus-data:/prometheus
     networks: [telemetry]
-    depends_on: [collector]
+    depends_on: [collector, blackbox]
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

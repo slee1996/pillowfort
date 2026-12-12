@@ -455,6 +455,73 @@ describe("Public app search identity", () => {
 });
 
 describe("Worker production entrypoint", () => {
+  it("serves disabled telemetry health before assets and rooms with private no-store errors", async () => {
+    const { env, routed, assetRequests } = createWorkerEnv();
+    env.OTEL_ENABLED = "false";
+    env.OTEL_EXPORTER_OTLP_HEADERS = "Authorization=Bearer%20route-test-secret";
+    for (const method of ["GET", "HEAD", "POST", "OPTIONS"]) {
+      const response = await worker.fetch(new Request(`${WORKER_ORIGIN}/.well-known/telemetry-health?credential=do-not-echo`, { method }), env);
+      expect(response.status).toBe(method === "GET" || method === "HEAD" ? 503 : 405);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("x-frame-options")).toBe("DENY");
+      const body = await response.text();
+      expect(body).not.toContain("route-test-secret");
+      expect(body).not.toContain("do-not-echo");
+      if (method === "HEAD") expect(body).toBe("");
+      if (response.status === 405) expect(response.headers.get("allow")).toBe("GET, HEAD");
+    }
+    expect(routed).toHaveLength(0);
+    expect(assetRequests).toHaveLength(0);
+  });
+
+  it("requires a real export ACK for unsampled GET and HEAD telemetry health", async () => {
+    const received: string[] = [];
+    let accepted = true;
+    const receiver = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        received.push(await request.text());
+        return Response.json({}, { status: accepted ? 200 : 503 });
+      },
+    });
+    try {
+      const { env, routed, assetRequests } = createWorkerEnv();
+      Object.assign(env, {
+        OTEL_ENABLED: "true",
+        OTEL_SAMPLE_RATE: "0",
+        OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${receiver.port}`,
+        OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Basic%20dGVzdDp0ZXN0",
+        OTEL_DEPLOYMENT_ENVIRONMENT: "test",
+      });
+      const pending: Promise<unknown>[] = [];
+      const ctx = { waitUntil(promise: Promise<unknown>) { pending.push(promise); } } as ExecutionContext;
+      for (const method of ["GET", "HEAD"]) {
+        const response = await worker.fetch(new Request(`${WORKER_ORIGIN}/.well-known/telemetry-health`, { method }), env, ctx);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        if (method === "HEAD") expect(await response.text()).toBe("");
+      }
+      accepted = false;
+      const failed = await worker.fetch(new Request(`${WORKER_ORIGIN}/.well-known/telemetry-health`), env, ctx);
+      expect(failed.status).toBe(503);
+      expect(failed.headers.get("cache-control")).toBe("no-store");
+      await Promise.all(pending);
+      expect(received).toHaveLength(3);
+      for (const text of received) {
+        const resource = JSON.parse(text).resourceSpans[0];
+        expect(resource.scopeSpans[0].scope.name).toBe("pillowfort.telemetry");
+        expect(resource.scopeSpans[0].spans[0].name).toBe("telemetry.probe");
+        expect(text).not.toContain(WORKER_ORIGIN);
+      }
+      expect(routed).toHaveLength(0);
+      expect(assetRequests).toHaveLength(0);
+    } finally {
+      await receiver.stop(true);
+    }
+  });
+
   it("preserves the accepted WebSocket while wrapping an upgrade response", () => {
     const acceptedWebSocket = {} as WebSocket;
     const upgrade = new Response(null, { status: 101 });

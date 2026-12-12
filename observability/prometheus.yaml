@@ -2,12 +2,62 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+rule_files:
+  - /etc/prometheus/alerts.yaml
+
 scrape_configs:
   - job_name: pillowfort-operational
     static_configs:
       - targets: [collector:8889]
-    # Allowlisted operational histograms and aggregate volume counters only.
+    # Preserve the app allowlist; add only the fixed synthetic receipt counter.
     metric_relabel_configs:
       - source_labels: [__name__]
-        regex: pillowfort_(operational_(calls_total|duration_seconds_(bucket|sum|count))|volume_calls_total)
+        regex: pillowfort_((operational|mcp_tools)_(calls_total|duration_seconds_(bucket|sum|count))|(volume|telemetry)_calls_total)
+        action: keep
+
+  - job_name: pillowfort-collector
+    static_configs:
+      - targets: [collector:8888]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: otelcol_(receiver_(accepted|refused|failed)_spans|exporter_(sent_spans|send_failed_spans|enqueue_failed_spans|queue_size|queue_capacity)|process_uptime)
+        action: keep
+
+  - job_name: pillowfort-blackbox
+    static_configs:
+      - targets: [blackbox:9115]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: blackbox_exporter_config_last_reload_successful
+        action: keep
+
+  - job_name: pillowfort-telemetry-health
+    scrape_interval: 30s
+    scrape_timeout: 12s
+    metrics_path: /probe
+    params:
+      module: [telemetry_health]
+    static_configs:
+      - targets: [https://pillowfort.xyz/.well-known/telemetry-health]
+        labels:
+          service_name: pillowfort.app
+          deployment_environment_name: production
+      - targets: [https://about.pillowfort.xyz/.well-known/telemetry-health]
+        labels:
+          service_name: pillowfort.marketing
+          deployment_environment_name: production
+      - targets: [https://mcp.pillowfort.xyz/.well-known/telemetry-health]
+        labels:
+          service_name: pillowfort.hosted-mcp
+          deployment_environment_name: production
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: probe_(success|http_status_code|duration_seconds)
         action: keep

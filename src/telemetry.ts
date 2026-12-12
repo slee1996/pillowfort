@@ -18,7 +18,7 @@ export interface TelemetryEnv {
 type Service = "pillowfort.app" | "pillowfort.hosted-mcp";
 type Operation = "page" | "commerce" | "mcp" | "auth" | "health";
 type Lifetime = { waitUntil(promise: Promise<unknown>): void };
-type Scope = "pillowfort.operational" | "pillowfort.volume" | "pillowfort.mcp.tools" | "pillowfort.mcp.tools.trace";
+type Scope = "pillowfort.operational" | "pillowfort.volume" | "pillowfort.mcp.tools" | "pillowfort.mcp.tools.trace" | "pillowfort.telemetry";
 
 // Only this classifier sees paths. Its output never contains a route, slug, or ID.
 function operationFor(service: Service, path: string): Operation | undefined {
@@ -107,38 +107,84 @@ function configurationFor(env: TelemetryEnv): Configuration | undefined {
 
 const EXPORT_TIMEOUT_MS = 3000;
 const MAX_EXPORT_BYTES = 8192;
+const MAX_ACK_BYTES = 8192;
 const MAX_ACTIVE_EXPORTS = 8;
-// Isolate-wide, including evicted providers: a config rotation cannot defeat the cap.
+const MAX_PENDING_EXPORTS = 256;
+const ADMISSION_TIMEOUT_MS = 5000;
+const ADMISSION_POLL_MS = 25;
+// Only counters are isolate-wide. Every waiter owns its timer and subsequent fetch;
+// no request ever resolves or awaits another request's I/O.
 let activeExports = 0;
+let pendingExports = 0;
+
+type LossCause = "serialization" | "admission_limit" | "admission_timeout" | "send_timeout" | "transport" | "http_status" | "partial_rejection" | "malformed_ack";
+
+function exportFailed(cause: LossCause, service: Service, scope: Scope): ExportResultCode {
+  try {
+    console.warn(JSON.stringify({ event: "telemetry.export_failed", service, scope, cause, dropped_spans: 1 }));
+  } catch {
+    // Diagnostics must be as fail-open as the exporter itself.
+  }
+  return ExportResultCode.FAILED;
+}
+
+async function admitExport(service: Service, scope: Scope): Promise<boolean> {
+  if (activeExports < MAX_ACTIVE_EXPORTS) {
+    activeExports += 1;
+    return true;
+  }
+  if (pendingExports >= MAX_PENDING_EXPORTS) {
+    exportFailed("admission_limit", service, scope);
+    return false;
+  }
+  pendingExports += 1;
+  const deadline = performance.now() + ADMISSION_TIMEOUT_MS;
+  try {
+    while (true) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) {
+        exportFailed("admission_timeout", service, scope);
+        return false;
+      }
+      await new Promise<void>(resolve => setTimeout(resolve, Math.min(ADMISSION_POLL_MS, remaining)));
+      if (performance.now() >= deadline) {
+        exportFailed("admission_timeout", service, scope);
+        return false;
+      }
+      if (activeExports < MAX_ACTIVE_EXPORTS) {
+        activeExports += 1;
+        return true;
+      }
+    }
+  } finally {
+    pendingExports -= 1;
+  }
+}
 
 class FetchSpanExporter implements SpanExporter {
-  constructor(private readonly config: Configuration) {}
+  constructor(private readonly config: Configuration, private readonly service: Service, private readonly scope: Scope) {}
 
   export(spans: ReadableSpan[], callback: (result: ExportResult) => void): void {
-    if (activeExports >= MAX_ACTIVE_EXPORTS || spans.length !== 1) {
-      callback({ code: ExportResultCode.FAILED });
-      return;
-    }
     let body: Uint8Array<ArrayBuffer>;
     try {
-      const serialized = JsonTraceSerializer.serializeRequest(spans);
+      const serialized = spans.length === 1 ? JsonTraceSerializer.serializeRequest(spans) : undefined;
       if (!serialized || serialized.byteLength > MAX_EXPORT_BYTES || !(serialized.buffer instanceof ArrayBuffer)) {
-        callback({ code: ExportResultCode.FAILED });
+        callback({ code: exportFailed("serialization", this.service, this.scope) });
         return;
       }
       body = serialized as Uint8Array<ArrayBuffer>;
     } catch {
-      callback({ code: ExportResultCode.FAILED });
+      callback({ code: exportFailed("serialization", this.service, this.scope) });
       return;
     }
-    activeExports += 1;
     void this.send(body).then(
       code => callback({ code }),
-      () => callback({ code: ExportResultCode.FAILED }),
+      () => callback({ code: exportFailed("transport", this.service, this.scope) }),
     );
   }
 
   private async send(body: Uint8Array<ArrayBuffer>): Promise<ExportResultCode> {
+    if (!await admitExport(this.service, this.scope)) return ExportResultCode.FAILED;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), EXPORT_TIMEOUT_MS);
     try {
@@ -150,11 +196,65 @@ class FetchSpanExporter implements SpanExporter {
         // Workers rejects "error". Manual mode also prevents forwarding credentials.
         redirect: "manual",
       });
-      // The response is untrusted too. No body parsing, retries, or diagnostic logging.
-      await response.body?.cancel();
-      return response.ok ? ExportResultCode.SUCCESS : ExportResultCode.FAILED;
+      // Bound the untrusted ACK as well as the request. Never retry an ambiguous ACK.
+      if (!response.ok) {
+        await response.body?.cancel();
+        return exportFailed("http_status", this.service, this.scope);
+      }
+      const reader = response.body?.getReader();
+      let text = "";
+      if (reader) {
+        const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
+        let bytes = 0;
+        try {
+          while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            bytes += chunk.value.byteLength;
+            if (bytes > MAX_ACK_BYTES) {
+              await reader.cancel();
+              return exportFailed("malformed_ack", this.service, this.scope);
+            }
+            text += decoder.decode(chunk.value, { stream: true });
+          }
+          text += decoder.decode();
+        } catch {
+          const timedOut = controller.signal.aborted;
+          controller.abort();
+          await reader.cancel().catch(() => {});
+          return exportFailed(timedOut ? "send_timeout" : "malformed_ack", this.service, this.scope);
+        } finally {
+          reader.releaseLock();
+        }
+      }
+      try {
+        const ack: unknown = text.trim() === "" ? {} : JSON.parse(text);
+        if (typeof ack !== "object" || ack === null || Array.isArray(ack)
+          || Object.keys(ack).some(key => key !== "partialSuccess")) {
+          return exportFailed("malformed_ack", this.service, this.scope);
+        }
+        if ("partialSuccess" in ack) {
+          const partial = ack.partialSuccess;
+          if (typeof partial !== "object" || partial === null || Array.isArray(partial)
+            || Object.keys(partial).some(key => key !== "rejectedSpans" && key !== "errorMessage")
+            || ("errorMessage" in partial && typeof partial.errorMessage !== "string")) {
+            return exportFailed("malformed_ack", this.service, this.scope);
+          }
+          if ("rejectedSpans" in partial) {
+            const rejected = partial.rejectedSpans;
+            if (!(typeof rejected === "string" && /^\d+$/.test(rejected))
+              && !(typeof rejected === "number" && Number.isSafeInteger(rejected) && rejected >= 0)) {
+              return exportFailed("malformed_ack", this.service, this.scope);
+            }
+            if (Number(rejected) > 0) return exportFailed("partial_rejection", this.service, this.scope);
+          }
+        }
+        return ExportResultCode.SUCCESS;
+      } catch {
+        return exportFailed("malformed_ack", this.service, this.scope);
+      }
     } catch {
-      return ExportResultCode.FAILED;
+      return exportFailed(controller.signal.aborted ? "send_timeout" : "transport", this.service, this.scope);
     } finally {
       clearTimeout(timer);
       activeExports -= 1;
@@ -174,12 +274,12 @@ class RequestSpanProcessor implements SpanProcessor {
   forceFlush(): Promise<void> { return Promise.resolve(); }
   shutdown(): Promise<void> { return Promise.resolve(); }
 
-  flush(span: Span): Promise<void> | undefined {
+  flush(span: Span): Promise<ExportResultCode> | undefined {
     const ended = this.ended.get(span);
     if (!ended) return;
     this.ended.delete(span);
-    return new Promise<void>(resolve => {
-      this.exporter.export([ended], () => resolve());
+    return new Promise<ExportResultCode>(resolve => {
+      this.exporter.export([ended], result => resolve(result.code));
     });
   }
 }
@@ -195,12 +295,12 @@ interface State {
 }
 
 const MAX_CACHED_ENVS = 8;
-const states = new Map<TelemetryEnv, Map<Service | Exclude<Scope, "pillowfort.operational">, State>>();
+const states = new Map<TelemetryEnv, Map<string, State>>();
 
 function stateFor(service: Service, env: TelemetryEnv, scope: Scope = "pillowfort.operational"): State | undefined {
   if (env.OTEL_ENABLED !== "true") return;
-  const key = scope === "pillowfort.operational" ? service : scope;
-  const unsampled = scope === "pillowfort.volume" || scope === "pillowfort.mcp.tools";
+  const key = `${service}:${scope}`;
+  const unsampled = scope === "pillowfort.volume" || scope === "pillowfort.mcp.tools" || scope === "pillowfort.telemetry";
   let services = states.get(env);
   const cached = services?.get(key);
   if (cached && cached.endpoint === env.OTEL_EXPORTER_OTLP_ENDPOINT
@@ -208,9 +308,12 @@ function stateFor(service: Service, env: TelemetryEnv, scope: Scope = "pillowfor
     && cached.version === env.OTEL_SERVICE_VERSION && cached.environment === env.OTEL_DEPLOYMENT_ENVIRONMENT) return cached;
   const config = configurationFor(env);
   if (!config || (!unsampled && config.sampleRate === 0)) return;
-  const processor = new RequestSpanProcessor(new FetchSpanExporter(config));
+  const processor = new RequestSpanProcessor(new FetchSpanExporter(config, service, scope));
   const provider = new BasicTracerProvider({
-    resource: resourceFromAttributes({
+    resource: resourceFromAttributes(scope === "pillowfort.telemetry" ? {
+      "service.name": service,
+      "deployment.environment.name": config.environment,
+    } : {
       "service.name": service,
       ...(config.version === undefined ? {} : { "service.version": config.version }),
       "deployment.environment.name": config.environment,
@@ -239,6 +342,25 @@ function stateFor(service: Service, env: TelemetryEnv, scope: Scope = "pillowfor
   }
   services.set(key, state);
   return state;
+}
+
+/** A content-free, always-on export probe; never part of HTTP instrumentation. */
+export async function telemetryHealthResponse(service: Service, env: TelemetryEnv): Promise<Response> {
+  let healthy = false;
+  try {
+    const state = stateFor(service, env, "pillowfort.telemetry");
+    if (state) {
+      const span = state.tracer.startSpan("telemetry.probe", { kind: SpanKind.INTERNAL }, ROOT_CONTEXT);
+      span.end();
+      healthy = await state.processor.flush(span) === ExportResultCode.SUCCESS;
+    }
+  } catch {
+    // No configuration, collector response, or exception may enter the public response.
+  }
+  return new Response(healthy ? "ok\n" : "unavailable\n", {
+    status: healthy ? 200 : 503,
+    headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" },
+  });
 }
 
 function finish(span: Span, state: State, ctx: Lifetime, status?: number, failed = false): void {
@@ -331,7 +453,7 @@ function mcpToolError(code: unknown, tool: string): McpToolError {
     case "UNKNOWN_TOOL": case "unknown-tool": return "unknown_tool";
     case "BUSY": case "busy": case "active-room": return "busy";
     case "SESSION_LIMIT": case "PRINCIPAL_SESSION_LIMIT": case "SESSION_CAPACITY":
-    case "SESSION_START_RATE": case "DAILY_SESSION_BUDGET":
+    case "SESSION_START_RATE": case "DAILY_SESSION_BUDGET": case "RATE_LIMIT":
       return "quota";
     case "TIMEOUT": case "timeout": return "timeout";
     case "CONNECTION_FAILED": case "BRIDGE_ERROR": case "reconnecting": case "unavailable": case "delivery-unavailable":

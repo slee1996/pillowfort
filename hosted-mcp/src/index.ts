@@ -4,7 +4,7 @@ import { HostedMcpSession } from './session';
 import { discover } from './discovery';
 import { ParticipantQuota } from './quota';
 import type { AuthenticatedProps, Env } from './env';
-import { withOperationalTelemetry } from '../../src/telemetry';
+import { telemetryHealthResponse, withOperationalTelemetry } from '../../src/telemetry';
 import { hasBoundedMcpStructure, MAX_MCP_REQUEST_BYTES } from './requestLimits';
 import catalog from '../../docs/agents/tools.json';
 
@@ -59,7 +59,14 @@ const worker = {
   async fetch(request: Request<unknown, IncomingRequestCfProperties>, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     let response: Response;
-    if (request.method === 'GET' && url.pathname === '/health') {
+    if (url.pathname === '/.well-known/telemetry-health') {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        response = new Response(null, { status: 405, headers: { allow: 'GET, HEAD', 'cache-control': 'no-store' } });
+      } else {
+        response = await telemetryHealthResponse('pillowfort.hosted-mcp', env);
+        if (request.method === 'HEAD') response = new Response(null, { status: response.status, headers: response.headers });
+      }
+    } else if (request.method === 'GET' && url.pathname === '/health') {
       response = Response.json({ ok: true, version: catalog.release.version, catalog: catalog.release, transport: 'streamable-http' });
     } else if (request.method === 'GET' && url.pathname === '/') {
       response = new Response('Pillowfort hosted MCP\n\nEndpoint: https://mcp.pillowfort.xyz/mcp\nMCP 2026-07-28 uses ordinary POST requests and POST subscriptions/listen streams; no initialize handshake or protocol session header.\nNo manually issued key or account is required.\nPreflight: GET https://mcp.pillowfort.xyz/preflight\nSelf-service access: POST https://mcp.pillowfort.xyz/access with JSON {"acceptManagedCustody":true}; use the returned access_token as a Bearer credential. Access expires after one hour and can be revoked with DELETE /mcp/access.\nOAuth clients authorize through the consent page without key entry.\nThe complete non-payment tool catalog is invariant and public. Tool execution requires authorization. session_create takes {} and returns an owner-bound opaque participant handle.\nThis managed participant runtime can see its admitted room content. Invitations and verified host approval are still required.\nSetup, isolation and privacy: https://about.pillowfort.xyz/agents/index.md\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } });

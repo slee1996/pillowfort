@@ -12,6 +12,10 @@ datasources:
     jsonData:
       httpMethod: POST
       timeInterval: 15s
+      # Display externally evaluated Prometheus rules in Grafana Alerting.
+      manageAlerts: true
+      prometheusType: Prometheus
+      prometheusVersion: 3.14.0
       exemplarTraceIdDestinations:
         - name: trace_id
           datasourceUid: pillowfort-tempo
