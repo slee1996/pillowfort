@@ -58,7 +58,9 @@ function observe(result: Result, before: State | null, serializedBefore: string 
     if (!b) { assert(f?.kind === "join" && m.deviceId === actor?.deviceId && m.status === "pending"); continue; }
     assert.equal(m.joinedOrder,b.joinedOrder); assert.deepEqual(m.memberBinding,b.memberBinding);
     if (b.status === "retired") assert.equal(m.status,"retired");
-    if (m.status === "active" && b.status !== "active") {
+    const newlyEstablished = (m.status === "active" && b.status !== "active")
+      || (b.admissionId !== null && m.admissionId === null && m.status === "disconnected" && m.resumeStatus === "active");
+    if (newlyEstablished) {
       if (b.admissionId !== null) {
         assert(f?.kind === "activate" && actor?.deviceId === before.hostDeviceId && f.deviceId === m.deviceId);
         assert.equal(f.signaturePublicKey,b.signaturePublicKey); assert.equal(f.admissionId,b.admissionId);

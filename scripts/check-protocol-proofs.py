@@ -20,8 +20,8 @@ def main():
     args = parser.parse_args()
     pm = args.tlapm.resolve(strict=True)
     version = subprocess.check_output([pm, '--version'], text=True).strip()
-    if version != '961e909':
-        raise SystemExit(f'Unexpected TLAPM {version}; expected 961e909')
+    if version != '3d9a552':
+        raise SystemExit(f'Unexpected TLAPM {version}; expected 3d9a552')
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     records = []

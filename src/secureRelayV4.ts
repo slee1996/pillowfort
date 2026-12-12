@@ -2226,8 +2226,14 @@ function emitRoomStateSnapshot(
       deviceId: member.deviceId,
       // The resume snapshot is emitted only after every durable delivery.
       // Treat the resuming member as active because backlog-end immediately
-      // completes that same persisted transition.
-      status: member.deviceId === toDeviceId ? "active" : member.status,
+      // completes that same persisted transition. Keep an unactivated joiner
+      // reported as pending even if its socket transiently disconnected so
+      // resuming peers do not mistake it for an activated member.
+      status: member.deviceId === toDeviceId
+        ? "active"
+        : member.admissionId !== null
+          ? "pending"
+          : member.status,
     });
   }
   effects.push({
@@ -4121,13 +4127,18 @@ export async function reduceSecureRelayV4(
     if (state.hostDeviceId !== actor.deviceId) return reject("host-required");
     if (member.backlog.length !== 0) return reject("delivery-pending");
     const pending = memberById(state, frame.deviceId);
-    if (!pending || pending.status !== "pending" || pending.pendingPhase !== "awaiting-proof"
+    if (!pending || (pending.status !== "pending" && pending.status !== "disconnected")
+      || pending.pendingPhase !== "awaiting-proof"
       || pending.admissionId !== frame.admissionId || pending.proofMessageId !== frame.proofMessageId
       || pending.signaturePublicKey !== frame.signaturePublicKey
       || !pending.proofFrame || pending.proofFrame.grant.logicalOrder !== state.nextLogicalOrder) {
       return reject("invalid-admission");
     }
     if (state.nextLogicalOrder >= Number.MAX_SAFE_INTEGER) return reject("order-exhausted");
+    const wasDisconnected = pending.status === "disconnected";
+    if (wasDisconnected && now > Number.MAX_SAFE_INTEGER - SECURE_ACTIVE_DISCONNECT_GRACE_MS_V4) {
+      return reject("order-exhausted");
+    }
     if (state.orderQueue.length > 0 && !validateGrantTokenId(state, options.nextGrantTokenId)) {
       return reject("grant-token-required");
     }
@@ -4137,7 +4148,12 @@ export async function reduceSecureRelayV4(
     const proofRecord = replayRecord(state, frame.proofMessageId, "join-proof-pending", pending.deviceId);
     if (!proofRecord) return reject("invalid-state");
     proofRecord.kind = "join-proof";
-    pending.status = "active";
+    if (wasDisconnected) {
+      pending.resumeStatus = "active";
+      pending.disconnectExpiresAt = now + SECURE_ACTIVE_DISCONNECT_GRACE_MS_V4;
+    } else {
+      pending.status = "active";
+    }
     pending.membershipCommitMessageId = membershipCommitMessageId;
     clearAdmission(pending);
     state.nextLogicalOrder += 1;
@@ -4152,6 +4168,9 @@ export async function reduceSecureRelayV4(
       "accepted", null, now, effects,
     );
     effects.push({ type: "member-lifecycle", deviceId: pending.deviceId, status: "active" });
+    if (wasDisconnected) {
+      effects.push({ type: "member-lifecycle", deviceId: pending.deviceId, status: "disconnected" });
+    }
     effects.push({ type: "frame-accepted", deviceId: actor.deviceId, messageId: frame.requestId });
     const grantError = issueNextGrant(state, now, options.nextGrantTokenId, effects);
     if (grantError) return reject(grantError);

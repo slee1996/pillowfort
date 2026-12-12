@@ -1453,7 +1453,9 @@ export class SecureRoomController {
       const retainedAuthentication = this.retainedJoinAuthEntry();
       const ownAdmission = engine.state.membershipAdmissionBindings.find((binding) =>
         binding.deviceId === engine.deviceId)?.admissionId ?? null;
-      if (retainedAuthentication && engine.isActive() &&
+      const hasPendingMutation = engine.pendingOutbox.some((entry) =>
+        entry.kind === "application" || entry.kind === "commit");
+      if (retainedAuthentication && engine.isActive() && !hasPendingMutation &&
           engine.state.members.some((member) => member.deviceId === engine.deviceId) &&
           ownAdmission === retainedAuthentication.admissionId) {
         // Setup/admission may have activated server-side just before its result
@@ -2093,6 +2095,12 @@ export class SecureRoomController {
       this.ackDurableDelivery(result.messageId);
       this.applyAcceptedOutbound(recoveredUi);
       if (entry.relayContext.kind === "join-proof") {
+        await engine.completeAdmissionLifecycle(engine.deviceId, "active");
+        const retainedJoin = this.retainedJoinAuthEntry();
+        if (retainedJoin && retainedJoin.admissionId === entry.relayContext.admissionId) {
+          await engine.acknowledgeOutbound(retainedJoin.messageId);
+          await engine.completeJoinAdmission(retainedJoin.admissionId);
+        }
         this.store.getState().setPendingJoinFingerprint(null);
         this.initializeUi(false);
       }
@@ -2277,7 +2285,8 @@ export class SecureRoomController {
     const admission = engine.pendingAdmissionBarrier;
     if (admission) {
       const status = relayMembers.get(admission.deviceId);
-      if (status === "active" || status === "disconnected") {
+      const profileAccepted = engine.state.members.some((member) => member.deviceId === admission.deviceId);
+      if (status === "active" || (status === "disconnected" && profileAccepted)) {
         await engine.completeAdmissionLifecycle(admission.deviceId, "active");
       } else if (status === undefined) {
         await engine.completeAdmissionLifecycle(admission.deviceId, "retired");
@@ -2533,6 +2542,7 @@ export class SecureRoomController {
       );
       return;
     }
+    if (this.replayingBacklog && deviceId !== engine.deviceId) return;
     if (status === "active" &&
         (!engine.roster().some((entry) => entry.deviceId === deviceId) ||
           !engine.state.members.some((member) => member.deviceId === deviceId))) {

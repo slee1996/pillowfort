@@ -908,6 +908,53 @@ describe("protocol-v4 cryptographic admission barrier", () => {
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     expect(activated.state.members.find((m) => m.deviceId === guest2.deviceId)?.status).toBe("active");
   });
+
+  it("activates a pending joiner that disconnects between join-proof and host activate, allowing clean device resume", async () => {
+    const setup = await setupRoom();
+    const prepared = await prepareAdmission(setup.state, setup.host, setup.ids, setup.clock);
+    // Joiner loses its socket right after sending join-proof, before Host sends activate.
+    let state = accepted(disconnectSecureRelayDeviceV4(prepared.state, prepared.guest, {
+      now: tick(setup.clock), nextGrantTokenId: setup.ids(),
+    })).state;
+    expect(state.members.find((m) => m.deviceId === prepared.guest.deviceId)?.status).toBe("disconnected");
+
+    const activated = accepted(await reduceSecureRelayV4(state, setup.host, {
+      kind: "activate", v: 4, suite: 1, roomInstance: state.roomInstance,
+      requestId: setup.ids(), deviceId: prepared.guest.deviceId,
+      admissionId: prepared.admissionId, proofMessageId: prepared.proofMessageId,
+      signaturePublicKey: prepared.signaturePublicKey,
+    }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
+    expect(activated.effects).toContainEqual({
+      type: "member-lifecycle", deviceId: prepared.guest.deviceId, status: "active",
+    });
+    expect(activated.effects).toContainEqual({
+      type: "member-lifecycle", deviceId: prepared.guest.deviceId, status: "disconnected",
+    });
+
+    const restored = importSecureRelayStateV4(exportSecureRelayStateV4(activated.state));
+    expect(restored).not.toBeNull();
+    const established = restored!.members.find((m) => m.deviceId === prepared.guest.deviceId)!;
+    expect(established).toMatchObject({
+      status: "disconnected",
+      resumeStatus: "active",
+      admissionId: null,
+      membershipCommitMessageId: prepared.commitMessageId,
+    });
+    expect(established.backlog.some((e) => e.kind === "application-result"
+      && e.messageId === prepared.proofMessageId && e.result === "accepted")).toBe(true);
+
+    // Returning joiner resumes via device-proof resume and completes replay into active status.
+    const guest2 = actor(prepared.guest.deviceId, setup.ids(), "device");
+    const resumed = accepted(await reduceSecureRelayV4(restored!, guest2, {
+      kind: "resume", v: 4, suite: 1, roomInstance: restored!.roomInstance,
+      requestId: setup.ids(), deviceId: guest2.deviceId,
+    }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
+    const completed = accepted(await reduceSecureRelayV4(resumed.state, guest2, {
+      kind: "resume-complete", v: 4, suite: 1, roomInstance: restored!.roomInstance,
+      requestId: setup.ids(), lastMessageId: effect(resumed.effects, "backlog-end").lastMessageId,
+    }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
+    expect(completed.state.members.find((m) => m.deviceId === guest2.deviceId)?.status).toBe("active");
+  });
 });
 
 describe("protocol-v4 durable delivery and takeover", () => {

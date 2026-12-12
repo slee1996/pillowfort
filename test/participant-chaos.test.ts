@@ -834,9 +834,13 @@ async function setupMultiPartyRoom(names: string[]) {
       `guest ${i} active on host and guest`,
     );
   }
-  // Wait for initial host-succession-policy to register on the relay.
+  // Wait for initial host-succession-policy to register and drain initial delivery-acks.
   if (names.length > 1) {
-    await waitFor(() => relay.state?.hostSuccession !== undefined, "initial succession policy registered");
+    await waitFor(
+      () => relay.state?.hostSuccession !== undefined &&
+        (relay.state?.members.every((m) => m.backlog.length === 0) ?? false),
+      "initial succession policy registered and backlogs drained",
+    );
   }
   return { roomId, roomSecret, relay, clients };
 }
@@ -907,6 +911,12 @@ describe("real-OpenMLS client engine + controller chaos verification", () => {
     const originalAliceId = alice.deviceId();
     const bobId = bob.deviceId();
     try {
+      // Drain initial succession-policy delivery-acks before arming the wire-drop hooks.
+      await waitFor(
+        () => relay.state?.members.every((m) => m.backlog.length === 0) ?? false,
+        "initial backlogs drained before fault injection",
+      );
+
       let droppedAliceResult = false;
       let droppedBobAck = false;
       relay.outboundHook = (deviceId, frame) => {
@@ -917,8 +927,9 @@ describe("real-OpenMLS client engine + controller chaos verification", () => {
         return "deliver";
       };
       relay.inboundHook = (deviceId, frame) => {
-        // Bob persists the message locally, then loses his delivery-ack on the wire before the relay sees it.
-        if (deviceId === bobId && frame.kind === "delivery-ack" && !droppedBobAck) {
+        // Bob persists "result-dropped-on-wire" locally, then loses its delivery-ack on the wire before the relay sees it.
+        if (deviceId === bobId && frame.kind === "delivery-ack" && !droppedBobAck &&
+            bob.chatTexts().includes("result-dropped-on-wire")) {
           droppedBobAck = true;
           return "drop-and-close";
         }
@@ -935,6 +946,12 @@ describe("real-OpenMLS client engine + controller chaos verification", () => {
       // Cold-restart both Alice (dropped application-result) and Bob (lost delivery-ack -> relay replays duplicate delivery!).
       await alice.goOffline();
       await bob.goOffline();
+      await waitFor(
+        () =>
+          relay.state?.members.find((m) => m.deviceId === originalAliceId)?.status === "disconnected" &&
+          relay.state?.members.find((m) => m.deviceId === bobId)?.status === "disconnected",
+        "Alice and Bob disconnected on relay before cold restart",
+      );
       const [resumedAlice, resumedBob] = await Promise.all([
         alice.reopenController().join({ roomId, roomSecret, displayName: "Alice" }),
         bob.reopenController().join({ roomId, roomSecret, displayName: "Bob" }),
@@ -951,7 +968,7 @@ describe("real-OpenMLS client engine + controller chaos verification", () => {
           relay.state?.members.find((m) => m.deviceId === bobId)?.status === "active" &&
           relay.state?.members.find((m) => m.deviceId === originalAliceId)?.backlog.length === 0 &&
           relay.state?.members.find((m) => m.deviceId === bobId)?.backlog.length === 0,
-        "Alice and Bob completed replay and cleared backlogs",
+        () => `Alice and Bob completed replay (members=${JSON.stringify(relay.state?.members.map((m) => ({ id: m.deviceId, st: m.status, bl: m.backlog.length, rp: m.resumePhase })))}, errs=${JSON.stringify(relay.errorLog)}, closes=${JSON.stringify(relay.closeLog)}, aliceErr=${alice.store.getState().errorMessage}, bobErr=${bob.store.getState().errorMessage})`,
         10_000,
       );
       expect(alice.chatTexts().filter((t) => t === "result-dropped-on-wire").length).toBeLessThanOrEqual(1);
@@ -1300,4 +1317,81 @@ describe("real-OpenMLS client engine + controller chaos verification", () => {
       await Promise.all(clients.map((c) => c.close()));
     }
   }, 30_000);
+
+  it("survives joiner disconnect between join-proof and host activate, and peer snapshot reconciliation while a pending joiner is disconnected", async () => {
+    const { roomId, roomSecret, relay, clients } = await setupMultiPartyRoom(["Host", "Alice"]);
+    const [host, alice] = clients;
+    const newcomer = createClient(relay, "post-proof-drop-joiner", "Eve");
+    clients.push(newcomer);
+    try {
+      // Phase A: Drop Welcome to Eve so she is transiently disconnected pre-proof,
+      // then cold-restart Alice so Alice receives a room-state-snapshot showing Eve as "disconnected"
+      // while Alice still holds an unresolved pendingAdmissionBarrier for Eve!
+      let droppedWelcome = false;
+      let droppedPostProof = false;
+      relay.outboundHook = (_deviceId, frame) => {
+        if (frame.type === "relay" && frame.frame.relayKind === "welcome" && !droppedWelcome) {
+          droppedWelcome = true;
+          return "drop-and-close";
+        }
+        // Phase B: Once Eve reconnects and sends join-proof, sever Eve's socket right before Host sends activate.
+        if (frame.type === "admission-proof-preview" && !droppedPostProof) {
+          droppedPostProof = true;
+          const eveId = newcomer.deviceId();
+          relay.forceDropDevice(eveId, 1006, "drop right after join-proof");
+        }
+        return "deliver";
+      };
+
+      const joinPromise = newcomer.controller.join({ roomId, roomSecret, displayName: "Eve" });
+      await waitFor(() => host.store.getState().pendingAdmissions.length > 0, "host sees Eve admission");
+      host.controller.sendUiAction("admission-approve", {
+        admissionId: host.store.getState().pendingAdmissions[0].admissionId,
+      });
+      await waitFor(() => droppedWelcome, "Welcome dropped to Eve");
+
+      // Wait for Eve to be disconnected on relay, then cold-restart Alice to test room-state-snapshot reconciliation.
+      const aliceId = alice.deviceId();
+      await waitFor(
+        () => relay.state?.members.some((m) => m.admissionId !== null && m.status === "disconnected") ?? false,
+        "Eve disconnected pre-proof",
+      );
+      await alice.goOffline();
+      await waitFor(
+        () => relay.state?.members.find((m) => m.deviceId === aliceId)?.status === "disconnected",
+        "Alice disconnected during pending admission",
+      );
+      const resumedAlice = await alice.reopenController().join({ roomId, roomSecret, displayName: "Alice" });
+      expect(resumedAlice.status).toBe("connected");
+      await waitFor(
+        () => relay.state?.members.find((m) => m.deviceId === aliceId)?.status === "active",
+        () => `Alice survived room-state-snapshot (alice=${JSON.stringify(relay.state?.members.find((m) => m.deviceId === aliceId))}, eve=${JSON.stringify(relay.state?.members.find((m) => m.admissionId !== null))}, errs=${JSON.stringify(relay.errorLog)}, closes=${JSON.stringify(relay.closeLog)}, aliceStoreErr=${alice.store.getState().errorMessage})`,
+        3_000,
+      );
+
+      // Phase B completes automatically: Eve reconnects, submits join-proof, gets severed before Host's activate,
+      // Host activates disconnected Eve cleanly (no invalid-admission protocolClose!), and Eve resumes as active!
+      const joinRes = await joinPromise;
+      expect(joinRes.status).toBe("connected");
+      await waitFor(() => droppedPostProof, "Eve severed right after join-proof");
+      relay.outboundHook = null;
+
+      await waitFor(
+        () =>
+          relay.state?.members.find((m) => m.deviceId === newcomer.deviceId())?.status === "active" &&
+          host.store.getState().members.length === 3 &&
+          alice.store.getState().members.length === 3 &&
+          newcomer.store.getState().members.length === 3,
+        () => `Eve resumed as active after post-proof disconnect (members=${JSON.stringify(relay.state?.members.map((m) => ({ id: m.deviceId, st: m.status, rs: m.resumeStatus, adm: m.admissionId })))}, errs=${JSON.stringify(relay.errorLog)})`,
+        15_000,
+      );
+
+      await sendAndExpectChat(newcomer, [host, alice], "eve-after-post-proof-activate-and-resume");
+      await sendAndExpectChat(host, [alice, newcomer], "host-healthy-after-disconnected-activate");
+    } finally {
+      relay.outboundHook = null;
+      relay.inboundHook = null;
+      await Promise.all(clients.map((c) => c.close()));
+    }
+  }, 45_000);
 });

@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pillowfort Protocol v4-CS1 — Verification Hardening &amp; Defect Discovery Report</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #111827;
+      --muted: #4b5563;
+      --faint: #6b7280;
+      --border: #d1d5db;
+      --border-strong: #374151;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --ok: #166534;
+      --ok-soft: #f0fdf4;
+      --warn: #92400e;
+      --warn-soft: #fffbeb;
+      --bug: #991b1b;
+      --bug-soft: #fef2f2;
+      --mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --serif: Georgia, "Times New Roman", Times, serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 48px 24px 80px;
+      background: #f3f4f6;
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15.5px;
+      line-height: 1.58;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      max-width: 960px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 52px 56px 64px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+
+    header {
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 22px;
+      margin-bottom: 28px;
+    }
+
+    .kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-size: 31px;
+      line-height: 1.18;
+      margin: 0 0 12px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .subtitle {
+      font-size: 15px;
+      color: var(--muted);
+      margin: 0 0 16px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px 18px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 16px;
+      font-size: 13px;
+    }
+
+    .meta-item strong {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--faint);
+      margin-bottom: 2px;
+    }
+
+    .meta-item code {
+      font-size: 12px;
+    }
+
+    h2 {
+      font-family: var(--serif);
+      font-size: 22px;
+      line-height: 1.25;
+      margin: 34px 0 12px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      break-after: avoid;
+    }
+
+    h3 {
+      font-size: 16.5px;
+      line-height: 1.3;
+      margin: 22px 0 8px;
+      color: var(--ink);
+      break-after: avoid;
+    }
+
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.86em;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #0f172a;
+      overflow-wrap: anywhere;
+    }
+
+    pre {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.45;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 6px;
+      overflow-x: auto;
+      margin: 12px 0 18px;
+      break-inside: avoid;
+    }
+
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      font-size: inherit;
+    }
+
+    .summary-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin: 20px 0 24px;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 15px;
+      background: var(--surface-alt);
+      break-inside: avoid;
+    }
+
+    .card .label {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--faint);
+    }
+
+    .card .metric {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.2;
+      margin: 4px 0 3px;
+      color: var(--ink);
+    }
+
+    .card .delta {
+      font-size: 12.5px;
+      color: var(--ok);
+      font-weight: 600;
+    }
+
+    .card.bug .metric { color: var(--bug); }
+    .card.bug .delta { color: var(--bug); }
+
+    .callout {
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      padding: 13px 16px;
+      border-radius: 0 6px 6px 0;
+      margin: 16px 0 20px;
+      font-size: 14.5px;
+      break-inside: avoid;
+    }
+
+    .callout.epistemic {
+      border-left-color: var(--warn);
+      background: var(--warn-soft);
+    }
+
+    .callout.verified {
+      border-left-color: var(--ok);
+      background: var(--ok-soft);
+    }
+
+    .callout strong { display: block; margin-bottom: 4px; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 20px;
+      font-size: 13.8px;
+      line-height: 1.4;
+      border-top: 2px solid var(--border-strong);
+      border-bottom: 2px solid var(--border-strong);
+    }
+
+    caption {
+      caption-side: top;
+      text-align: left;
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--muted);
+      padding-bottom: 6px;
+    }
+
+    th, td {
+      text-align: left;
+      vertical-align: top;
+      padding: 8px 10px;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    th {
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border-strong);
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    tr:last-child td { border-bottom: 0; }
+    tr { break-inside: avoid; }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge.pass { background: #dcfce7; color: var(--ok); }
+    .badge.new { background: #dbeafe; color: var(--accent); }
+    .badge.fix { background: #fee2e2; color: var(--bug); }
+    .badge.tightened { background: #fef3c7; color: var(--warn); }
+
+    .bug-card {
+      border: 1px solid #fecaca;
+      border-left: 4px solid var(--bug);
+      border-radius: 6px;
+      background: #fffafa;
+      padding: 15px 18px;
+      margin: 14px 0 18px;
+      break-inside: avoid;
+    }
+
+    .bug-card h3 {
+      margin: 0 0 8px;
+      color: var(--bug);
+      font-size: 16px;
+    }
+
+    .bug-grid {
+      display: grid;
+      grid-template-columns: 115px 1fr;
+      gap: 6px 12px;
+      font-size: 14px;
+    }
+
+    .bug-grid dt {
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .bug-grid dd { margin: 0; }
+
+    .diagram-wrap {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-alt);
+      padding: 18px 16px 12px;
+      margin: 18px 0 22px;
+      break-inside: avoid;
+    }
+
+    .diagram-wrap svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .diagram-caption {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+
+    .toc {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 18px;
+      margin: 0 0 24px;
+      font-size: 14px;
+    }
+
+    .toc strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--faint);
+    }
+
+    .toc ol {
+      margin: 0;
+      columns: 2;
+      column-gap: 24px;
+    }
+
+    .toc a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .toc a:hover { text-decoration: underline; }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--faint);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media (max-width: 720px) {
+      body { padding: 16px 10px 40px; }
+      .page { padding: 26px 20px 36px; }
+      h1 { font-size: 25px; }
+      .toc ol { columns: 1; }
+      .bug-grid { grid-template-columns: 1fr; gap: 2px; }
+      .bug-grid dt { margin-top: 6px; }
+    }
+
+    @media print {
+      body { background: #fff; padding: 0; font-size: 10.5pt; }
+      .page { border: 0; box-shadow: none; padding: 0; max-width: none; }
+      .toc a { color: inherit; }
+      @page { size: A4; margin: 16mm 16mm 18mm; }
+    }
+  </style>
+</head>
+<body>
+  <article class="page">
+    <header>
+      <div class="kicker">Pillowfort Protocol v4-CS1 · Engineering Verification Report</div>
+      <h1>Verification Hardening, Real-OpenMLS Chaos Testing &amp; Defect Discovery</h1>
+      <p class="subtitle">
+        Post-Edition 15 expansion of inductive TLA+ proofs, Z3 AST guard equivalences, TypeScript publication-boundary analysis, stateful relay fuzzing, and real-OpenMLS client chaos testing — plus seven real protocol defects and CI/dependency issues discovered, fixed, and verified.
+      </p>
+      <div class="meta-grid">
+        <div class="meta-item">
+          <strong>Release Line (main)</strong>
+          <code>47d5e17</code> · <code>820f10b</code><br />
+          + post-proof &amp; CI hardening
+        </div>
+        <div class="meta-item">
+          <strong>Production App Worker</strong>
+          <code>pillowfort.xyz</code><br />
+          Version <code>659fdad7-f4d7-4863-b12c-3fe928f57e05</code>
+        </div>
+        <div class="meta-item">
+          <strong>Production Hosted MCP</strong>
+          <code>mcp.pillowfort.xyz</code><br />
+          Version <code>97c19d5f-17f3-4443-9505-d92eec275bf7</code>
+        </div>
+        <div class="meta-item">
+          <strong>Report Date &amp; Toolchain</strong>
+          12 December 2026<br />
+          <code>tla2tools 1.7.4</code> · <code>TLAPM 3d9a552</code> · <code>Z3 4.13.3</code>
+        </div>
+      </div>
+    </header>
+
+    <div class="callout epistemic">
+      <strong>Epistemic Scope &amp; Non-Claims</strong>
+      This report distinguishes proved model properties from static AST checks and executable implementation evidence. TLAPS induction proves safety for the abstract TLA+ state machines under atomic storage and abstract signatures; it is not a whole-program refinement proof from TypeScript or Rust/WASM to TLA+. The seven production defects documented in Section 4 were uncovered by the new real-OpenMLS client chaos harness (<code>test/participant-chaos.test.ts</code>), not by TLC or TLAPS.
+    </div>
+
+    <div class="summary-cards">
+      <div class="card">
+        <div class="label">TLAPS Inductive Proofs</div>
+        <div class="metric">8 modules</div>
+        <div class="delta">809 obligations (+2 modules, Z3 4.13.3)</div>
+      </div>
+      <div class="card">
+        <div class="label">TLC Model Profiles</div>
+        <div class="metric">68 / 68</div>
+        <div class="delta">20 normal · 35 mutants · 13 witnesses</div>
+      </div>
+      <div class="card">
+        <div class="label">Z3 AST Guard Proofs</div>
+        <div class="metric">28 guards</div>
+        <div class="delta">+14 guards (56 witnesses + 1 scan)</div>
+      </div>
+      <div class="card">
+        <div class="label">Publication Boundaries</div>
+        <div class="metric">36 sites</div>
+        <div class="delta">+16 sites · 10 negative controls</div>
+      </div>
+      <div class="card">
+        <div class="label">Fuzz &amp; OpenMLS Chaos</div>
+        <div class="metric">137,232</div>
+        <div class="delta">assertions across 20 rooms &amp; 8 chaos runs</div>
+      </div>
+      <div class="card bug">
+        <div class="label">Real Defects Caught</div>
+        <div class="metric">7 + 1</div>
+        <div class="delta">7 protocol bugs + 1 OTel allowlist bug</div>
+      </div>
+    </div>
+
+    <nav class="toc" aria-label="Table of contents">
+      <strong>Contents</strong>
+      <ol>
+        <li><a href="#architecture">Verification Stack &amp; Before/After Coverage</a></li>
+        <li><a href="#formal">TLA+ Models &amp; TLAPS Inductive Proofs</a></li>
+        <li><a href="#static">Source-Level Z3 Guards &amp; Publication Boundaries</a></li>
+        <li><a href="#defects">Seven Real Protocol Defects Found &amp; Fixed</a></li>
+        <li><a href="#dynamic">Stateful Relay Fuzzer &amp; OpenMLS Chaos Harness</a></li>
+        <li><a href="#release">Production Release, Telemetry &amp; Gate Results</a></li>
+        <li><a href="#exclusions">Remaining Exclusions &amp; Open Work</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="architecture">1. Verification Stack &amp; Before/After Coverage</h2>
+    <p>
+      Pillowfort v4-CS1 separates cryptographic confidentiality (OpenMLS ciphersuite 1: X25519, AES-128-GCM, SHA-256, Ed25519 at endpoints) from untrusted relay coordination (Durable Object ordering grants, delivery backlogs, admission barriers, and consent-based host succession). Prior to this hardening pass (through Edition 15, commit <code>e7e39c1</code>), the verification stack combined bounded TLC model checking, six TLAPS inductive modules, 14 Z3 AST guard checks, 20 AST publication-boundary checks, opaque-payload relay tests, and scripted browser fault exercises.
+    </p>
+    <p>
+      Audit of that stack identified five concrete blind spots: (1) <code>M2Admission.tla</code> updated its durable <code>ambiguous</code> flag without enforcing it in <code>Safety</code>; (2) the coupled cross-host resume and host/guest reconnect race models had only bounded TLC checks, not unbounded TLAPS induction; (3) 14 adjacent relay decision predicates and the entire participant controller (<code>secureRoomController.ts</code>) plus Worker host-path persistence (<code>room.ts</code>) were outside the Z3/AST checkers; (4) relay conformance only ran against handwritten regression sequences; and (5) no fast, deterministic harness drove the real OpenMLS WASM <code>SecureRoomEngine</code> and <code>SecureRoomController</code> together under fault injection.
+    </p>
+
+    <div class="diagram-wrap">
+      <svg viewBox="0 0 840 270" role="img" aria-label="Five-layer Pillowfort v4-CS1 verification architecture from abstract TLA+ proofs down to production Cloudflare Workers">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+          </marker>
+        </defs>
+        <!-- Layer 1 -->
+        <rect x="14" y="14" width="256" height="96" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5" />
+        <text x="28" y="37" font-size="12" font-weight="700" fill="#1d4ed8">LAYER 1 · ABSTRACT SPECIFICATION</text>
+        <text x="28" y="57" font-size="13" font-weight="700" fill="#0f172a">TLA+ / TLC &amp; TLAPS Induction</text>
+        <text x="28" y="75" font-size="11.5" fill="#334155">68 TLC profiles (35 mutants, 13 witnesses)</text>
+        <text x="28" y="92" font-size="11.5" fill="#334155">8 TLAPS modules · 809 obligations (Z3 4.13.3)</text>
+
+        <!-- Layer 2 -->
+        <rect x="292" y="14" width="256" height="96" rx="8" fill="#f0fdf4" stroke="#166534" stroke-width="1.5" />
+        <text x="306" y="37" font-size="12" font-weight="700" fill="#166534">LAYER 2 · SHIPPED AST VERIFICATION</text>
+        <text x="306" y="57" font-size="13" font-weight="700" fill="#0f172a">Z3 Guards &amp; CFG Publication Paths</text>
+        <text x="306" y="75" font-size="11.5" fill="#334155">28 Z3 scalar equivalences (56 witnesses)</text>
+        <text x="306" y="92" font-size="11.5" fill="#334155">36 CFG boundary sites · 10 negative controls</text>
+
+        <!-- Layer 3 -->
+        <rect x="570" y="14" width="256" height="96" rx="8" fill="#fef3c7" stroke="#92400e" stroke-width="1.5" />
+        <text x="584" y="37" font-size="12" font-weight="700" fill="#92400e">LAYER 3 · RELAY CONFORMANCE</text>
+        <text x="584" y="57" font-size="13" font-weight="700" fill="#0f172a">Trace Observer &amp; Stateful Fuzzer</text>
+        <text x="584" y="75" font-size="11.5" fill="#334155">74 relay regressions (21 wire families)</text>
+        <text x="584" y="92" font-size="11.5" fill="#334155">20 seeded adversarial rooms × 300 steps</text>
+
+        <!-- Layer 4 -->
+        <rect x="14" y="152" width="400" height="100" rx="8" fill="#fef2f2" stroke="#991b1b" stroke-width="1.5" />
+        <text x="28" y="175" font-size="12" font-weight="700" fill="#991b1b">LAYER 4 · REAL-OPENMLS END-TO-END CHAOS (NEW)</text>
+        <text x="28" y="195" font-size="13" font-weight="700" fill="#0f172a">OpenMLS WASM Engine + Controller + Conformance Relay</text>
+        <text x="28" y="213" font-size="11.5" fill="#334155">Injected CAS/storage faults · wire drops · mid-replay cuts · double transfers</text>
+        <text x="28" y="230" font-size="11.5" font-weight="700" fill="#991b1b">Discovered 7 real protocol &amp; state-validation defects → fixed &amp; regression-tested</text>
+
+        <!-- Layer 5 -->
+        <rect x="436" y="152" width="390" height="100" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="1.5" />
+        <text x="450" y="175" font-size="12" font-weight="700" fill="#334155">LAYER 5 · RUNTIME, CRYPTO &amp; LIVE TELEMETRY GATES</text>
+        <text x="450" y="195" font-size="13" font-weight="700" fill="#0f172a">27 Security Suites · Hosted MCP · Production Probes</text>
+        <text x="450" y="213" font-size="11.5" fill="#334155">Playwright IndexedDB/Web Locks · RFC 9180 HPKE · WASM zeroization</text>
+        <text x="450" y="230" font-size="11.5" fill="#334155">Live /.well-known/telemetry-health 200 OK across app, MCP &amp; marketing</text>
+
+        <!-- Arrows -->
+        <line x1="270" y1="62" x2="290" y2="62" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)" />
+        <line x1="548" y1="62" x2="568" y2="62" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)" />
+        <line x1="420" y1="110" x2="214" y2="150" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)" />
+        <line x1="698" y1="110" x2="360" y2="150" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)" />
+        <line x1="414" y1="202" x2="434" y2="202" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)" />
+      </svg>
+      <div class="diagram-caption">
+        <strong>Figure 1.</strong> Layered verification architecture after the post-Edition 15 hardening passes on <code>main</code>. Abstract TLA+ proofs and shipped-AST checks bound relay and client control decisions; trace conformance and the real-OpenMLS chaos harness exercise full cryptographic execution across endpoints and relay state machines.
+      </div>
+    </div>
+
+    <table>
+      <caption>Table 1. Verification coverage delta (Edition 15 baseline <code>e7e39c1</code> vs. hardened <code>main</code>).</caption>
+      <thead>
+        <tr>
+          <th>Verification Layer</th>
+          <th>Before (Edition 15)</th>
+          <th>After (<code>main</code>)</th>
+          <th>Key Additions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>TLC finite models &amp; mutants</td>
+          <td>67 profiles (34 mutants)</td>
+          <td><strong>68 profiles (35 mutants)</strong></td>
+          <td>Enforced <code>s.ambiguous</code> in <code>M2Admission!Safety</code> + <code>DropAmbiguous</code> mutant (caught in 7 states)</td>
+        </tr>
+        <tr>
+          <td>TLAPS inductive proof modules</td>
+          <td>6 modules (573 obligations)</td>
+          <td><strong>8 modules (809 obligations)</strong></td>
+          <td>Added <code>ResumeAcrossSuccessionProof</code> (188) and <code>ReconnectRaceProof</code> (48); tightened <code>M2AdmissionProof</code></td>
+        </tr>
+        <tr>
+          <td>Z3 shipped-AST guard proofs</td>
+          <td>14 guards (28 witnesses) + 1 scan</td>
+          <td><strong>28 guards (56 witnesses) + 1 scan</strong></td>
+          <td>Added commit/bootstrap/application/join-proof grant &amp; expiry, preview readiness, transfer auth, sidecar binding, resume-complete</td>
+        </tr>
+        <tr>
+          <td>AST publication-boundary CFG</td>
+          <td>20 sites · 5 negative controls</td>
+          <td><strong>36 sites · 10 negative controls</strong></td>
+          <td>Added <code>room.ts</code> host-path persistence/probe and <code>secureRoomController.ts</code> auth, 9 ACK sites, replay suppression, resume-complete, grant pump</td>
+        </tr>
+        <tr>
+          <td>Relay trace conformance</td>
+          <td>72 handwritten relay tests</td>
+          <td><strong>74 tests + 20-room stateful fuzzer</strong></td>
+          <td>20 seeded rooms × 300 transitions with real Ed25519 keys, adversarial injections, 136,467 assertions</td>
+        </tr>
+        <tr>
+          <td>Real-OpenMLS client chaos</td>
+          <td>None (scripted browser tests only)</td>
+          <td><strong>8 chaos scenarios (765 assertions)</strong></td>
+          <td>In-process real OpenMLS WASM + <code>SecureRoomEngine</code> + <code>SecureRoomController</code> + CAS fault injection</td>
+        </tr>
+        <tr>
+          <td>Security gate test files</td>
+          <td>25 isolated files</td>
+          <td><strong>27 isolated files</strong></td>
+          <td>Wired both fuzzer and real-OpenMLS chaos suite into <code>scripts/run-security-tests.mjs</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="formal">2. TLA+ Models &amp; TLAPS Inductive Proofs</h2>
+    <p>
+      All 68 TLC configurations (20 intact models including the full 4-machine fixed-point product <code>composed-full-finite</code> exploring 27,343,801 generated / 6,544,512 distinct states, 35 deliberate mutations, and 13 reachability witnesses) passed with pinned <code>tla2tools 1.7.4</code>. All 8 TLAPS proof modules were verified with <code>--strict --nofp</code> (no saved fingerprints trusted) under native <code>Z3 4.13.3</code> matching GitHub Actions CI.
+    </p>
+
+    <h3>2.1 Tightening <code>M2Admission</code> Durable Ambiguity</h3>
+    <p>
+      Previously, <code>verification/M2Admission.tla</code> updated <code>s.ambiguous</code> across admission and crash steps, but <code>Safety</code> did not assert that <code>s.ambiguous</code> remained set throughout post-request unactivated phases and cleared on activation/retirement. <code>M2Admission!Safety</code> now explicitly enforces:
+    </p>
+    <ul>
+      <li><code>s.phase \in {"pending", "add", "welcome", "bootstrap", "proof"} =&gt; ~s.active /\ s.ambiguous</code></li>
+      <li><code>s.phase \in {"none", "active", "retired"} =&gt; ~s.ambiguous</code></li>
+    </ul>
+    <p>
+      A new deliberate mutation, <code>Broken = "DropAmbiguous"</code> on <code>Crash</code>, clears <code>s.ambiguous</code> while an admission is in flight; TLC catches this mutation in 7 generated / 7 distinct states. <code>verification/M2AdmissionProof.tla</code> was strengthened accordingly and proves all 54 obligations unconditionally.
+    </p>
+
+    <h3>2.2 Two New Unbounded Inductive Proofs</h3>
+    <ul>
+      <li>
+        <strong><code>verification/ResumeAcrossSuccessionProof.tla</code> (188 obligations)</strong>: Proves <code>Init /\ [][Next]_vars =&gt; []Safety</code> for <code>ResumeAcrossSuccession.tla</code> across arbitrary trace lengths and arbitrary natural <code>Capacity</code> and <code>MaxOps</code>. The invariant couples <code>M3Resume</code> replay state with <code>M4Succession</code> consent state, proving that a returning guest can only complete replay under the host authenticated in its replayed transcript, and never activate on a superseded backlog terminator or unauthenticated snapshot alone. During Z3 4.13.3 verification, splitting the 12-field <code>H!AfterConsent</code> record updates into isolated field-lookup lemmas eliminated solver timeouts that occurred on Z3 4.13.3 despite passing on Z3 5.4.1.
+      </li>
+      <li>
+        <strong><code>verification/ReconnectRaceProof.tla</code> (48 obligations)</strong>: Proves inductive safety for <code>ReconnectRace.tla</code> across arbitrary trace lengths, enforcing host/guest recovery serialization, fencing of replaced sockets (<code>s.fenced =&gt; s.next # 2</code>), late-close isolation, and offer-delivery consistency across restarts.
+      </li>
+    </ul>
+
+    <table>
+      <caption>Table 2. Complete TLAPS inductive proof suite (<code>--strict --nofp</code>, Z3 4.13.3).</caption>
+      <thead>
+        <tr>
+          <th>Proof Module</th>
+          <th>Status</th>
+          <th>Obligations</th>
+          <th>Proved Scope</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>M1DeliveryProof.tla</code></td>
+          <td><span class="badge pass">Proved</span></td>
+          <td>87</td>
+          <td>Sender persist-before-send, connection-bound grants, host preview readiness, prefix ACKs</td>
+        </tr>
+        <tr>
+          <td><code>M2AdmissionProof.tla</code></td>
+          <td><span class="badge tightened">Tightened</span></td>
+          <td>54</td>
+          <td>Ordered Add/Welcome/bootstrap/proof/activation, single-use KeyPackages, durable <code>ambiguous</code> invariant</td>
+        </tr>
+        <tr>
+          <td><code>M3ResumeProof.tla</code></td>
+          <td><span class="badge pass">Proved</span></td>
+          <td>45</td>
+          <td>Replay persistence, authenticated host view reconciliation, exact connection/request/terminator activation</td>
+        </tr>
+        <tr>
+          <td><code>M4SuccessionProof.tla</code></td>
+          <td><span class="badge pass">Proved</span></td>
+          <td>253</td>
+          <td>Join-order nominations, explicit consent at every host switch, old-host fencing, removal &amp; retirement safety</td>
+        </tr>
+        <tr>
+          <td><code>RepeatedResumeProof.tla</code></td>
+          <td><span class="badge pass">Proved</span></td>
+          <td>54</td>
+          <td>Unbounded replacement sockets retaining old completion requests and delayed ACKs</td>
+        </tr>
+        <tr>
+          <td><code>ResumeAcrossSuccessionProof.tla</code></td>
+          <td><span class="badge new">New</span></td>
+          <td>188</td>
+          <td>Coupled M3 replay + M4 handoff: no stale-end activation and no snapshot-only host authority</td>
+        </tr>
+        <tr>
+          <td><code>ReconnectRaceProof.tla</code></td>
+          <td><span class="badge new">New</span></td>
+          <td>48</td>
+          <td>Host-vs-guest reconnect race, late stale socket close, post-persist offer interruption</td>
+        </tr>
+        <tr>
+          <td><code>CoordinationProof.tla</code></td>
+          <td><span class="badge pass">Proved</span></td>
+          <td>80</td>
+          <td>4-machine product projection and cross-machine admission/resume/succession send interlocks</td>
+        </tr>
+        <tr>
+          <td><strong>Total</strong></td>
+          <td><span class="badge pass">8 / 8</span></td>
+          <td><strong>809</strong></td>
+          <td>All modules verified in CI by <code>scripts/check-protocol-proofs.py</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="static">3. Source-Level Z3 Guards &amp; Publication Boundaries</h2>
+    <p>
+      To narrow the gap between abstract TLA+ guards and shipped TypeScript code, both AST analyzers parse the actual production source files directly with TypeScript 5.9 and fail closed on any unrecognized expression shape.
+    </p>
+
+    <h3>3.1 Z3 AST Guard Equivalence (<code>scripts/check-protocol-guards.mjs</code>)</h3>
+    <p>
+      Every guard is translated from the shipped TypeScript AST into SMT-LIB2 and verified with Z3 4.13.3 using three queries: (1) <code>unsat</code> disagreement against the stated protocol predicate, (2) <code>sat</code> witness where the predicate holds, and (3) <code>sat</code> witness where the predicate fails (preventing vacuous proofs). The checker doubled from 14 to <strong>28 production guard equivalences (56 non-vacuity witnesses) + 1 sequence scan proof</strong>.
+    </p>
+
+    <table>
+      <caption>Table 3. Newly added Z3 AST guard equivalences (14 new + 14 existing = 28 verified).</caption>
+      <thead>
+        <tr>
+          <th>Guard Label</th>
+          <th>Shipped Source Site</th>
+          <th>Verified Decision Property</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>M1-commit-grant-binding</code> &amp; <code>-expiry</code></td>
+          <td><code>src/secureRelayV4.ts:3589, 3591</code></td>
+          <td>Commit requires live grant bound to exact actor device, connection ID, grant equality, and <code>now &lt; expiresAt</code></td>
+        </tr>
+        <tr>
+          <td><code>M1-bootstrap-grant-binding</code> &amp; <code>-expiry</code></td>
+          <td><code>src/secureRelayV4.ts:3698, 3700</code></td>
+          <td>Bootstrap enforces identical grant device/connection/value binding and strict expiry check</td>
+        </tr>
+        <tr>
+          <td><code>M1-application-grant-binding</code> &amp; <code>-expiry</code></td>
+          <td><code>src/secureRelayV4.ts:3781, 3783</code></td>
+          <td>Application &amp; transfer-accept enforce exact grant binding and strict expiry check</td>
+        </tr>
+        <tr>
+          <td><code>M2-join-proof-binding</code> &amp; <code>-expiry</code></td>
+          <td><code>src/secureRelayV4.ts:3754, 3761</code></td>
+          <td>Join-proof requires <code>awaiting-proof</code> phase, matching admission/welcome IDs, no prior proof, matching proofGrant connection/equality/logicalOrder, and <code>now &lt; expiresAt</code></td>
+        </tr>
+        <tr>
+          <td><code>M1-commit-preview-readiness</code></td>
+          <td><code>src/secureRelayV4.ts:3620</code></td>
+          <td>Non-host commit preview requires connected host with drained backlog (<code>backlog.length === 0</code>)</td>
+        </tr>
+        <tr>
+          <td><code>M1-application-preview-readiness</code></td>
+          <td><code>src/secureRelayV4.ts:3802</code></td>
+          <td>Non-host ordinary application preview requires connected host with drained backlog (bypassed only for host or automatic succession)</td>
+        </tr>
+        <tr>
+          <td><code>M4-host-transfer-authorization</code></td>
+          <td><code>src/secureRelayV4.ts:3806</code></td>
+          <td><code>host-transfer-accept</code> rejects host self-transfer, missing/mismatched authorization, wrong target/host, or expired transfer</td>
+        </tr>
+        <tr>
+          <td><code>M4-succession-sidecar-binding</code></td>
+          <td><code>src/secureRelayV4.ts:3829</code></td>
+          <td>Signed <code>host-succession</code> sidecar requires automatic succession mode and exact <code>policyEventId</code> + <code>authorizationId</code> match</td>
+        </tr>
+        <tr>
+          <td><code>M3-relay-resume-phase</code></td>
+          <td><code>src/secureRelayV4.ts:3978</code></td>
+          <td><code>resume-complete</code> accepted only when member is <code>pending</code> in <code>replaying-backlog</code> phase</td>
+        </tr>
+        <tr>
+          <td><code>M3-relay-resume-terminator</code></td>
+          <td><code>src/secureRelayV4.ts:3986</code></td>
+          <td><code>resume-complete</code> requires wire <code>lastMessageId</code> to equal current backlog tail (or <code>resumeRequestId</code> if empty)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>3.2 AST Publication-Boundary Analysis (<code>scripts/check-protocol-boundaries.mjs</code>)</h3>
+    <p>
+      The intraprocedural control-flow-graph (CFG) analyzer tracks awaited storage writes, exception edges, early returns, and guard conditions from function entry to every publication/dispatch sink. Coverage expanded from 20 obligations / 5 negative controls to <strong>36 obligations across 4 files and 10 in-memory negative controls</strong> (each negative control mutates the parsed AST in memory to verify the checker actually rejects broken code).
+    </p>
+    <ul>
+      <li><strong>Worker host-path watch (<code>src/room.ts</code> — 3 new obligations, 1 new negative control)</strong>: Proves <code>persistHostPath</code> writes watch + alarm schedule inside a storage transaction before publishing <code>this.hostPath</code>, and <code>alarm()</code> sends <code>host-path-probe</code> only after awaiting persisted watch state.</li>
+      <li><strong>Participant controller (<code>src/participant/secureRoomController.ts</code> — 13 new obligations, 4 new negative controls)</strong>:
+        <ul>
+          <li><code>handleChallenge</code> calls <code>sendAuthentication</code> only after awaiting <code>markAuthenticationAttempted</code> on the current socket epoch.</li>
+          <li>Exact inventory of all 9 <code>ackDurableDelivery</code> call sites across <code>handleRelay</code> (welcome + 3 receive branches), <code>handleFrameAccepted</code>, <code>handleApplicationResult</code> (accepted + rejected), <code>handleCommitRejected</code>, and <code>handleHostTransferAuthorized</code> — proving every site is dominated by awaited engine persistence/application.</li>
+          <li><code>ackDurableDelivery</code> suppresses ordinary ACKs whenever <code>this.replayingBacklog</code> is true.</li>
+          <li><code>handleBacklogEnd</code> emits <code>resume-complete</code> only after <code>roomStateSnapshotReceived</code> is true and <code>resumeCompleteRequestId</code> is bound.</li>
+          <li><code>pumpGrantQueue</code> sends <code>order-request</code> only when authenticated, active, not replaying backlog, and free of blocking outbox entries.</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h2 id="defects">4. Seven Real Protocol Defects Found &amp; Fixed</h2>
+    <p>
+      Running real OpenMLS WASM endpoints (<code>SecureRoomEngine</code> + <code>SecureRoomController</code>) against the conformance-wrapped relay (<code>verification/relay-conformance.ts</code>) under wire drops, mid-admission disconnects, concurrent peer resumes, and expiration clocks uncovered <strong>seven genuine protocol/implementation defects</strong> that had slipped past 15 editions of opaque-payload relay tests and post-bootstrap engine tests.
+    </p>
+
+    <div class="bug-card">
+      <h3>Defect 1 — Mid-admission joiner disconnect fatally closed the honest host</h3>
+      <dl class="bug-grid">
+        <dt>Location</dt>
+        <dd><code>src/secureRelayV4.ts</code> (lines 1208–1210, 3402–3407, 3613, 3662, 3694, 3723, 4124–4166)</dd>
+        <dt>Trigger</dt>
+        <dd>A pending joiner drops its WebSocket after <code>join</code> / <code>Add</code> / <code>Welcome</code> / <code>join-proof</code> while the host is finishing <code>commit</code>, <code>welcome</code>, <code>bootstrap</code>, or <code>activate</code>.</dd>
+        <dt>Root Cause</dt>
+        <dd><code>disconnectSecureRelayDeviceV4</code> moved the joiner to <code>status = "disconnected"</code> while retaining <code>activeAdmissionBarrier</code>. The relay's <code>commit</code>, <code>welcome</code>, <code>bootstrap</code>, and <code>activate</code> handlers strictly demanded <code>pending.status === "pending"</code>, rejecting the honest host's follow-up frames with <code>invalid-admission</code> — which caused <code>SecureRoomController.handleServerError</code> to fatally execute <code>protocolClose</code> and tear down the host.</dd>
+        <dt>Fix</dt>
+        <dd>Accepted <code>pending.status === "pending" || pending.status === "disconnected"</code> across host admission steps; queued offline <code>Welcome</code>/<code>bootstrap</code> without prematurely emitting a live proof grant; allowed <code>proofGrant === null</code> in persisted <code>disconnected</code> <code>awaiting-proof</code> state; minted the deferred <code>proofGrant</code> on idempotent <code>join</code> reconnect; and activated a post-proof disconnected joiner into <code>status = "disconnected", resumeStatus = "active"</code> for clean device-proof <code>resume</code>.</dd>
+        <dt>Regressions</dt>
+        <dd>Two unit regressions in <code>test/secure-relay-v4.test.ts</code> + two real-OpenMLS reconnect tests in <code>test/participant-chaos.test.ts</code>; Z3 <code>M2-activation-proof</code> and <code>relay-conformance.ts</code> updated to match.</dd>
+      </dl>
+    </div>
+
+    <div class="bug-card">
+      <h3>Defect 2 — Stale replay boundary terminally killed returning guests</h3>
+      <dl class="bug-grid">
+        <dt>Location</dt>
+        <dd><code>src/participant/secureRoomController.ts</code> (<code>handleServerError</code>, lines 4000–4010)</dd>
+        <dt>Trigger</dt>
+        <dd>A guest reconnects and replays its backlog; concurrent room traffic or host succession appends to its relay backlog after <code>backlog-end</code> is emitted and before its <code>resume-complete</code> reaches the relay.</dd>
+        <dt>Root Cause</dt>
+        <dd>Correctly enforcing M3.2, the relay rejected the superseded <code>resume-complete</code> terminator with <code>error: invalid-reference</code>. However, <code>SecureRoomController.handleServerError</code> had no recovery branch for a stale replay boundary and fell through to terminal <code>protocolClose</code>, permanently killing an otherwise healthy returning guest and clearing its recovery context.</dd>
+        <dt>Fix</dt>
+        <dd>When <code>frame.code === "invalid-reference" &amp;&amp; this.replayingBacklog &amp;&amp; this.resumeCompleteRequestId !== null</code>, clear <code>resumeCompleteRequestId</code> and <code>roomStateSnapshotReceived</code>, mark unauthenticated, close the socket, and call <code>scheduleReconnect()</code> to obtain a fresh replay boundary.</dd>
+        <dt>Regressions</dt>
+        <dd>Dedicated deterministic boundary-race test + randomized concurrent-chat chaos test in <code>test/participant-chaos.test.ts</code>.</dd>
+      </dl>
+    </div>
+
+    <div class="bug-card">
+      <h3>Defect 3 — Premature mutation guard killed host on expired admission during in-flight work</h3>
+      <dl class="bug-grid">
+        <dt>Location</dt>
+        <dd><code>src/participant/secureRoomEngine.ts</code> (<code>completeAdmissionLifecycle</code>, lines 1889–1906)</dd>
+        <dt>Trigger</dt>
+        <dd>An unactivated post-Add admission expires and emits <code>member-lifecycle: retired</code> while the host has an in-flight outbound operation (<code>bootstrap</code> or zombie <code>Remove</code>).</dd>
+        <dt>Root Cause</dt>
+        <dd><code>completeAdmissionLifecycle</code> invoked <code>this.assertNoPendingApplication()</code> <em>before</em> checking the read-only no-op branch (<code>else if (rosterContainsDevice) return false;</code>, where the host intentionally waits for the MLS <code>Remove</code> commit before clearing the barrier). This threw <code>transition-invalid</code> and fatally closed the host.</dd>
+        <dt>Fix</dt>
+        <dd>Moved <code>this.assertNoPendingApplication()</code> immediately after the <code>rosterContainsDevice</code> no-op return so the mutation precondition runs only when durable state is actually modified.</dd>
+        <dt>Regressions</dt>
+        <dd>Post-Add abandoned admission &amp; zombie removal scenario in <code>test/participant-chaos.test.ts</code>.</dd>
+      </dl>
+    </div>
+
+    <div class="bug-card">
+      <h3>Defect 4 — Zombie-removal rollback validation permanently deadlocked the room</h3>
+      <dl class="bug-grid">
+        <dt>Location</dt>
+        <dd><code>src/participant/secureRoomState.ts</code> (<code>validateState</code>, lines 1103–1116)</dd>
+        <dt>Trigger</dt>
+        <dd>A post-Add admission expires before its <code>bootstrap</code> completes, and the host executes <code>removeMember()</code> to send the required MLS <code>Remove</code> commit.</dd>
+        <dt>Root Cause</dt>
+        <dd><code>removeMember()</code> intentionally filters the expired joiner's unbootstrapped <code>{ kind: "admission", addedDeviceId: target.deviceId }</code> entry out of <code>pendingOutbox</code> while appending the new <code>Remove</code> commit. However, <code>validateState()</code> required <code>state.pendingOutbox.length === commitRollback.pendingOutbox.length + 1</code> and exact element equality on <code>slice(0, -1)</code>. Every attempt to persist the zombie <code>Remove</code> threw <code>"pending commit rollback boundary is inconsistent"</code> inside <code>protectSecureRoomStateV1</code>, which <code>handleGrant</code> caught via <code>showOperationError</code> — permanently deadlocking the entire room behind the uncleared removal barrier.</dd>
+        <dt>Fix</dt>
+        <dd>Updated <code>validateState</code> so that when <code>pendingCommit.kind === "commit"</code> matches a <code>retire-member</code> relay control, the expected prefix filters out admission outbox entries belonging to <code>retireControl.deviceId</code>.</dd>
+        <dt>Regressions</dt>
+        <dd>Post-Add abandoned admission → zombie removal → manual handoff → successor-pinned newcomer admission in <code>test/participant-chaos.test.ts</code>.</dd>
+      </dl>
+    </div>
+
+    <div class="bug-card">
+      <h3>Defect 5 — Unactivated disconnected joiner crashed resuming peers on <code>room-state-snapshot</code></h3>
+      <dl class="bug-grid">
+        <dt>Location</dt>
+        <dd><code>src/secureRelayV4.ts</code> (<code>emitRoomStateSnapshot</code>, line 2232) &amp; <code>src/participant/secureRoomController.ts</code> (<code>handleRoomStateSnapshot</code>, line 2281)</dd>
+        <dt>Trigger</dt>
+        <dd>A pending joiner transiently disconnects before sending <code>join-proof</code> while another peer reconnects and receives <code>room-state-snapshot</code>.</dd>
+        <dt>Root Cause</dt>
+        <dd><code>emitRoomStateSnapshot</code> emitted raw <code>member.status</code> (<code>"disconnected"</code>) for an unactivated admission (<code>admissionId !== null</code>). Resuming peers' <code>handleRoomStateSnapshot</code> treated any non-<code>"pending"</code> member as activated and threw <code>unauthorized</code> ("relay activated a member without a causally prior MLS Add and signed profile").</dd>
+        <dt>Fix</dt>
+        <dd><code>emitRoomStateSnapshot</code> reports any member with <code>admissionId !== null</code> as <code>"pending"</code> regardless of transient socket loss, keeping M2.1 strict on all activated members; <code>handleRoomStateSnapshot</code> also checks that a <code>"disconnected"</code> admission's profile is accepted before releasing its barrier.</dd>
+        <dt>Regressions</dt>
+        <dd>Peer snapshot reconciliation chaos test in <code>test/participant-chaos.test.ts</code>.</dd>
+      </dl>
+    </div>
+
+    <div class="bug-card">
+      <h3>Defect 6 — Live <code>member-lifecycle: active</code> broadcast crashed peers mid-replay</h3>
+      <dl class="bug-grid">
+        <dt>Location</dt>
+        <dd><code>src/participant/secureRoomController.ts</code> (<code>handleMemberLifecycle</code>, line 2541)</dd>
+        <dt>Trigger</dt>
+        <dd>A newcomer activates while another participant is in <code>replayingBacklog === true</code> before replaying the newcomer's <code>Add</code> and <code>join-proof</code>.</dd>
+        <dt>Root Cause</dt>
+        <dd><code>member-lifecycle</code> is broadcast live across authenticated sockets (outside the ordered replay backlog). <code>handleMemberLifecycle</code> checked whether the newcomer's MLS leaf and signed profile were already applied locally and threw <code>unauthorized</code>, fatally closing the replaying peer.</dd>
+        <dt>Fix</dt>
+        <dd>Ignored non-self live <code>member-lifecycle</code> notices while <code>this.replayingBacklog</code> is true (self-retirement remains immediate), relying on causal backlog replay plus the authoritative <code>room-state-snapshot</code> to reconcile peer lifecycle state.</dd>
+        <dt>Regressions</dt>
+        <dd>Concurrent peer replay + newcomer activation chaos test in <code>test/participant-chaos.test.ts</code>.</dd>
+      </dl>
+    </div>
+
+    <div class="bug-card">
+      <h3>Defect 7 — Post-proof reconnect failed to clear rollback and own admission barrier</h3>
+      <dl class="bug-grid">
+        <dt>Location</dt>
+        <dd><code>src/participant/secureRoomController.ts</code> (<code>handleAuthenticated</code> line 1456 &amp; <code>handleApplicationResult</code> line 2097)</dd>
+        <dt>Trigger</dt>
+        <dd>A joiner disconnects right after sending <code>join-proof</code>, gets activated while disconnected, and reconnects via <code>resume</code> with both <code>application-result: accepted</code> (for <code>join-proof</code>) and a subsequent ordinary application (e.g., host's new <code>host-succession-policy</code>) in its replay backlog.</dd>
+        <dt>Root Cause</dt>
+        <dd>Two cascading defects: (a) <code>handleAuthenticated</code> called <code>engine.completeJoinAdmission()</code> immediately before replay delivered <code>application-result: accepted</code>, throwing <code>transition-invalid</code> because <code>join-proof</code>'s <code>pendingApplicationRollback</code> was still set; and (b) <code>handleApplicationResult</code> acknowledged <code>join-proof</code> without calling <code>engine.completeAdmissionLifecycle(engine.deviceId, "active")</code>, leaving the newcomer's own <code>pendingAdmissionBarrier</code> set so the very next replayed application frame threw <code>unauthorized</code>.</dd>
+        <dt>Fix</dt>
+        <dd>Deferred <code>completeJoinAdmission</code> in <code>handleAuthenticated</code> whenever an outbound application/commit mutation is pending, and updated <code>handleApplicationResult</code> for accepted <code>join-proof</code> to call <code>engine.completeAdmissionLifecycle(engine.deviceId, "active")</code> and retire any remaining retained join entry.</dd>
+        <dt>Regressions</dt>
+        <dd>Post-proof disconnect → host activate → device resume chaos test in <code>test/participant-chaos.test.ts</code>.</dd>
+      </dl>
+    </div>
+
+    <div class="callout">
+      <strong>Bonus Review &amp; CI Catches Fixed</strong>
+      <ul>
+        <li><strong>Telemetry collector allowlist drift</strong>: Added missing <code>room_next_event</code> and <code>room_cancel_event_wait</code> tools to <code>observability/collector.yaml:87</code> and guarded sync with <code>docs/agents/tools.json</code> in <code>test/telemetry.test.ts</code>.</li>
+        <li><strong>Upstream TLAPM CI asset 404</strong>: Re-pinned <code>.github/workflows/protocol-induction.yml</code> and <code>scripts/check-protocol-proofs.py</code> to TLAPM <code>3d9a552</code> (asset <code>865509657</code>, SHA-256 verified) with Z3 4.13.3.</li>
+        <li><strong>Locked dependency CVEs</strong>: Upgraded <code>wrangler</code> to <code>4.173.1</code> (clearing <code>ws</code> / <code>miniflare</code> high CVE) and updated <code>cross-spawn</code> (clearing critical Windows command-injection CVEs) so <code>npm audit --package-lock-only --audit-level=moderate</code> reports <code>0 vulnerabilities</code> across root, <code>client/</code>, and <code>hosted-mcp/</code>.</li>
+      </ul>
+    </div>
+
+    <h2 id="dynamic">5. Stateful Relay Fuzzer &amp; OpenMLS Chaos Harness</h2>
+
+    <h3>5.1 Stateful Randomized Relay Conformance Fuzzer (<code>test/relay-conformance-fuzz.test.ts</code>)</h3>
+    <p>
+      Wraps every transition through <code>verification/relay-conformance.ts</code> across <strong>20 deterministic seeded rooms × 300 transitions</strong> using real Ed25519 keypairs (<code>@noble/ed25519</code>). Alongside valid protocol actions (setup, join, Add/Welcome/bootstrap/join-proof/activate, application &amp; commit previews/decisions, prefix ACKs, disconnects, resumes, manual &amp; automatic host succession, zombie cleanup, clock expiry, room retirement), the fuzzer injects adversarial frames:
+    </p>
+    <ul>
+      <li>KeyPackage reuse, wrong-target succession claims, forged Ed25519 signatures, and wrong <code>policyEventId</code> sidecars;</li>
+      <li>Stale grant sockets, tampered message retries, stale <code>resume-complete</code> terminators, retired/pending device resumes;</li>
+      <li>Wrong <code>expectedHostId</code> joins after succession and non-host <code>activate</code> attempts.</li>
+    </ul>
+    <p>
+      After every accepted transition, the fuzzer asserts independent cross-step invariants: consent-ledger verification for every host change, KeyPackage digest uniqueness, retired-status monotonicity, exact backlog byte accounting, grant/queue coherence, and lossless <code>exportSecureRelayStateV4</code> → <code>importSecureRelayStateV4</code> round-tripping. Result: <strong>136,467 assertions passed in 4.6 seconds</strong>.
+    </p>
+
+    <h3>5.2 Real-OpenMLS Client Engine + Controller Chaos Harness (<code>test/participant-chaos.test.ts</code>)</h3>
+    <p>
+      Instantiates real OpenMLS WASM sessions, <code>SecureRoomEngine</code>, <code>SecureRoomController</code>, a fault-injecting + revision-monotonicity-auditing <code>ChaosCryptoStateStore</code>, and an in-process virtual WebSocket relay backed by <code>verification/relay-conformance.ts</code> (additionally asserting zero early application sends or ordinary ACKs during backlog replay). Eight end-to-end scenarios pass (<strong>765 assertions in ~12s</strong>):
+    </p>
+    <ol>
+      <li><strong>Storage CAS &amp; transient fault isolation</strong>: Injected storage errors and revision conflicts block outbound sends before publication; remaining peers continue encrypted chat after grant expiry.</li>
+      <li><strong>Dropped <code>application-result</code> &amp; lost <code>delivery-ack</code> deduplication</strong>: Cold-restarted peers reconcile dropped sender results and deduplicate replayed deliveries without duplicate UI rendering.</li>
+      <li><strong>Double consecutive host succession + mid-replay socket cut</strong>: Offline guest survives two consent-based host transfers, suffers a severed socket mid-replay, and reconciles the final 2-member roster and successor host on second resume.</li>
+      <li><strong>Abandoned post-Add admission + zombie removal + post-handoff newcomer</strong>: Drops <code>Welcome</code> to an abandoning joiner, advances past admission TTL, verifies zombie removal clears cleanly, executes manual host handoff, and admits a fresh newcomer via successor-pinned invite URL.</li>
+      <li><strong>Seeded randomized schedule</strong>: Concurrent chats, mid-flight cold restarts, stale replay boundaries, and manual offer decline followed by immediate re-offer and acceptance converge identically across all peers.</li>
+      <li><strong>Deterministic superseded <code>backlog-end</code> recovery</strong>: Host injects an encrypted chat at the exact instant <code>backlog-end</code> is delivered to a resuming guest; guest catches <code>invalid-reference</code>, reconnects for a fresh boundary, and activates cleanly.</li>
+      <li><strong>Mid-admission Welcome drop &amp; idempotent reconnect</strong>: Joiner loses its socket on <code>Welcome</code> delivery while host continues <code>bootstrap</code>; joiner reconnects idempotently, receives replayed <code>Welcome</code> + <code>bootstrap</code> + deferred <code>proofGrant</code>, submits <code>join-proof</code>, activates, and exchanges bidirectional chat.</li>
+      <li><strong>Post-proof disconnect + peer snapshot reconciliation</strong>: Joiner loses socket on <code>Welcome</code> while a peer cold-restarts and survives <code>room-state-snapshot</code> with a disconnected pending admission; joiner reconnects, sends <code>join-proof</code>, gets severed before host <code>activate</code>, host activates cleanly without closing, and joiner resumes via device proof and exchanges encrypted chat.</li>
+    </ol>
+
+    <h2 id="release">6. Production Release, Telemetry &amp; Gate Results</h2>
+    <p>
+      All protocol hardening work was merged alongside Edition 15 paper updates (PR #35, <code>e7e39c1</code>), production telemetry health probes (<code>/.well-known/telemetry-health</code> with strict OTLP ACK/partial-rejection validation), observability alerting/blackbox prober configs, and the SEO public-asset regression test, then pushed to <code>origin/main</code> (<code>820f10b</code>) and deployed to Cloudflare Workers.
+    </p>
+
+    <table>
+      <caption>Table 4. Release gate &amp; live production verification outcomes on <code>main</code>.</caption>
+      <thead>
+        <tr>
+          <th>Gate / Check</th>
+          <th>Command / Endpoint</th>
+          <th>Outcome</th>
+          <th>Observed Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>TypeScript typecheck</td>
+          <td><code>npm run typecheck</code></td>
+          <td><span class="badge pass">Pass</span></td>
+          <td>0 errors across root &amp; client tsconfigs</td>
+        </tr>
+        <tr>
+          <td>Main app full gate</td>
+          <td><code>npm run check</code></td>
+          <td><span class="badge pass">Pass</span></td>
+          <td>SEO test + all unit/worker/telemetry/e2e/games/integration suites + 27 security test files + OpenMLS verify + Vite build + catalog check</td>
+        </tr>
+        <tr>
+          <td>Hosted MCP full gate</td>
+          <td><code>npm --prefix hosted-mcp run check</code></td>
+          <td><span class="badge pass">Pass</span></td>
+          <td>Typecheck + catalog check (61 hosted tools) + 15/15 Workerd security/lifecycle tests + dry-run bundle</td>
+        </tr>
+        <tr>
+          <td>Relay conformance report</td>
+          <td><code>PILLOWFORT_RELAY_CONFORMANCE_REPORT=... npm run check</code></td>
+          <td><span class="badge pass">Pass</span></td>
+          <td>74/74 tests · 21/21 wire families · 2,179 persistable post-states · 100% conformance predicates hit</td>
+        </tr>
+        <tr>
+          <td>Dependency audit</td>
+          <td><code>npm audit --package-lock-only --audit-level=moderate</code></td>
+          <td><span class="badge pass">Pass</span></td>
+          <td>0 vulnerabilities across root, <code>client/</code>, and <code>hosted-mcp/</code> (<code>wrangler 4.173.1</code>)</td>
+        </tr>
+        <tr>
+          <td>Z3 AST guards &amp; CFG boundaries</td>
+          <td><code>check-protocol-guards.mjs</code> &amp; <code>check-protocol-boundaries.mjs</code></td>
+          <td><span class="badge pass">Pass</span></td>
+          <td>28 guard equivalences (56 witnesses) + 1 scan; 36 publication sites + 10 negative controls rejected</td>
+        </tr>
+        <tr>
+          <td>TLC &amp; TLAPS</td>
+          <td><code>check-protocol-models.py</code> &amp; <code>tlapm --strict --nofp</code></td>
+          <td><span class="badge pass">Pass</span></td>
+          <td>68/68 TLC profiles; 8/8 TLAPS proof modules (809 obligations under Z3 4.13.3)</td>
+        </tr>
+        <tr>
+          <td>Live app telemetry health</td>
+          <td><code>GET https://pillowfort.xyz/.well-known/telemetry-health</code></td>
+          <td><span class="badge pass">200 OK</span></td>
+          <td><code>ok</code> · <code>cache-control: no-store</code> · Version <code>659fdad7-f4d7-4863-b12c-3fe928f57e05</code></td>
+        </tr>
+        <tr>
+          <td>Live MCP telemetry &amp; health</td>
+          <td><code>GET https://mcp.pillowfort.xyz/.well-known/telemetry-health</code> &amp; <code>/health</code></td>
+          <td><span class="badge pass">200 OK</span></td>
+          <td><code>ok</code> · <code>version: 2.1.1</code> · Version <code>97c19d5f-17f3-4443-9505-d92eec275bf7</code></td>
+        </tr>
+        <tr>
+          <td>Live marketing probe &amp; HTTPS redirect</td>
+          <td><code>https://about.pillowfort.xyz/.well-known/telemetry-health</code> &amp; <code>http://pillowfort.xyz/</code></td>
+          <td><span class="badge pass">200 / 308</span></td>
+          <td>Marketing probe live (<code>200 ok</code>); HTTP root upgrades via <code>308</code> with <code>no-store</code> &amp; <code>no-referrer</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="exclusions">7. Remaining Exclusions &amp; Open Work</h2>
+    <p>
+      Even with the expanded proofs and chaos harness, the following boundaries remain explicitly outside current verification claims:
+    </p>
+    <ul>
+      <li><strong>No whole-program refinement proof</strong>: TLA+ models abstract signatures, MLS key schedules, and atomic storage; the AST checkers cover 28 guard predicates and 36 publication paths, not arbitrary JavaScript/Rust control flow.</li>
+      <li><strong>No global deadlock-freedom or unconditional liveness theorem</strong>: TLC runs with <code>-deadlock</code> disabled; progress requires cooperative participants and timely completion within bounded TTLs.</li>
+      <li><strong>Malicious endpoint equivocation &amp; storage durability</strong>: IndexedDB / Durable Object hardware durability and Byzantine peer epoch-splitting remain outside model scope (the implementation provides failure isolation rather than automatic fork merging).</li>
+      <li><strong>Pending follow-ups</strong>: Pull the updated <code>observability/</code> stack onto the Linux observability host to activate blackbox health probing and the <code>room_next_event</code> / <code>room_cancel_event_wait</code> collector allowlist; run <code>promtool test rules observability/alerts.test.yaml</code> on a host with Prometheus tooling installed; and confirm GitHub Security/Dependabot clears once the <code>0 vulnerabilities</code> lockfile updates are pushed to <code>main</code>.</li>
+    </ul>
+
+    <footer>
+      <span>Pillowfort Protocol v4-CS1 Verification Report · Generated from verified run outputs on <code>main</code></span>
+      <span><code>paper/Protocol-Verification-Hardening-Report.html</code></span>
+    </footer>
+  </article>
+</body>
+</html>

@@ -22,8 +22,8 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           name=tlapm-1.6.0-pre-x86_64-linux-gnu.tar.gz
-          curl --fail --location --silent --show-error "https://api.github.com/repos/tlaplus/tlapm/releases/assets/772760828" -H 'Accept: application/octet-stream' -o "$name"
-          echo "79c3d888352e96afd5e00aea623f5ce9dce2ee6d7bafa82ea8d2bc73d936211a  $name" | sha256sum -c -
+          curl --fail --location --silent --show-error "https://api.github.com/repos/tlaplus/tlapm/releases/assets/865509657" -H 'Accept: application/octet-stream' -o "$name"
+          echo "3a9ab65b423faaa59bdd21190db76f6861df8f220a8201e80707804634a83785  $name" | sha256sum -c -
           tar -xf "$name"
           python3 -m pip install --target "$PWD/solver" --no-deps 'https://files.pythonhosted.org/packages/b6/f2/036f6501d3a2835cd4a17fd67364cd56337a5183e20b063d3d8a005f7288/z3_solver-4.13.3.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl#sha256=794843e4946ade1561e40a75ffc1163b45d36b493fd6cc269ad1d6a65bddb8e5'
           ln -sf "$PWD/solver/bin/z3" "$PWD/tlapm/lib/tlapm/backends/bin/z3"
