@@ -3,6 +3,8 @@ EXTENDS M2Admission, TLAPS
 
 Ind == /\ DOMAIN s = {"phase", "key", "used", "authorized", "addStored", "welcome", "proof", "active", "removal", "ambiguous", "reused", "down", "room", "admission"}
        /\ Safety
+       /\ s.phase \in {"none", "pending", "authorized", "add", "welcome", "bootstrap", "proof", "active", "retired"}
+       /\ (s.active => s.phase = "active")
        /\ (s.phase \in {"authorized", "add", "welcome", "bootstrap", "proof"} => s.authorized)
        /\ (s.phase \in {"add", "welcome", "bootstrap", "proof"} => s.addStored)
        /\ (s.phase \in {"welcome", "bootstrap", "proof"} => s.welcome)

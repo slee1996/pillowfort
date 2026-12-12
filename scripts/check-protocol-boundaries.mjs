@@ -8,7 +8,7 @@ import {ts,source,one,nodes,compact,fn,variable} from './protocol-source.mjs';
 import {paths} from './protocol-effect-paths.mjs';
 const out=process.argv[2]; if(!out) throw Error('Usage: node scripts/check-protocol-boundaries.mjs OUTPUT_DIRECTORY');
 const hashes={}, results=[], controls=[];
-const room=source('src/room.ts',hashes), engine=source('src/participant/secureRoomEngine.ts',hashes), idb=source('src/participant/cryptoStateStore.ts',hashes);
+const room=source('src/room.ts',hashes), engine=source('src/participant/secureRoomEngine.ts',hashes), idb=source('src/participant/cryptoStateStore.ts',hashes), controller=source('src/participant/secureRoomController.ts',hashes);
 const call=(n,name)=>ts.isCallExpression(n)&&compact(n.expression)===name;
 const awaited=(n,name)=>ts.isAwaitExpression(n)&&call(n.expression,name);
 const signature=(n,text)=>ts.isAwaitExpression(n)&&compact(n.expression)===text;
@@ -121,6 +121,80 @@ const resolving=one(nodes(done,n=>call(n,'resolve')),'unique transaction success
 assert.equal(compact(owner(resolving).parent.left),'transaction.oncomplete');
 const rejecting=one(nodes(done,n=>call(n,'reject')),'transaction abort');assert.equal(compact(owner(rejecting).parent.left),'transaction.onabort');
 storeBoundaries(idb);
+function hostPathBoundaries(root) {
+  const persistPath=fn(root,'persistHostPath');
+  const [hpTx,hpBody]=transaction(persistPath);
+  check('relay/host-path publish this.hostPath=next',persistPath.body,node(persistPath,'this.hostPath=next'),s=>has(s,1),{expression:(n,s)=>n===hpTx?s|1:s});
+  check('relay/host-path transaction stores watch and alarm schedule',hpBody,null,s=>has(s,3),{
+    expression(n,s){if(signature(n,'this.storeHostPath(tx,schedule,next)'))s|=1;if(signature(n,'this.saveAlarmSchedule(schedule,tx)'))s|=2;return s;}
+  });
+  const alarm=fn(root,'alarm');
+  const probeSend=one(nodes(alarm,n=>call(n,'this.sendSecure')&&compact(n.arguments[1]).includes('type:"host-path-probe"')),'host-path probe dispatch');
+  check('relay/alarm/host-path-probe follows persisted watch',owner(probeSend).body,probeSend,s=>has(s,1),{
+    expression:(n,s)=>signature(n,'this.persistHostPath(next)')?s|1:s
+  });
+}
+hostPathBoundaries(room);
+function controllerBoundaries(root) {
+  const challenge=fn(root,'handleChallenge');
+  const sendAuth=one(nodes(challenge,n=>call(n,'this.sendAuthentication')),'controller authentication transmit');
+  check('controller/handleChallenge/sendAuthentication follows durable ambiguous mark on current socket',owner(sendAuth).body,sendAuth,s=>has(s,3),{
+    expression:(n,s)=>signature(n,'this.requireEngine().markAuthenticationAttempted()')?s|1:s,
+    branch:(c,t,s)=>!t&&compact(c)==='!isCurrentConnection()'&&has(s,1)?s|2:s
+  });
+  const ackSites=nodes(root,n=>call(n,'this.ackDurableDelivery'));
+  assert.equal(ackSites.length,9,'inventory every controller delivery-ack call site');
+  for (const site of ackSites) {
+    const enclosingMethod=method(site).name.getText();
+    if (enclosingMethod==='handleRelay') {
+      const welcome=compact(site.parent.parent).includes('engine.join(');
+      check(`controller/handleRelay/${welcome?'welcome':'receive'}/ack`,owner(site).body,site,s=>has(s,1),{
+        expression:(n,s)=>(welcome?awaited(n,'engine.join'):awaited(n,'engine.receive'))?s|1:s
+      });
+    } else if (enclosingMethod==='handleFrameAccepted') {
+      check('controller/handleFrameAccepted/ack',owner(site).body,site,s=>has(s,1),{
+        expression:(n,s)=>signature(n,'engine.acknowledgeOutbound(messageId)')?s|1:s
+      });
+    } else if (enclosingMethod==='handleApplicationResult') {
+      const accepted=compact(site.parent.parent).includes('engine.acknowledgeOutbound(');
+      check(`controller/handleApplicationResult/${accepted?'accepted':'rejected'}/ack`,owner(site).body,site,s=>has(s,1),{
+        expression:(n,s)=>signature(n,accepted?'engine.acknowledgeOutbound(result.messageId)':'engine.rejectOutbound(result.messageId)')?s|1:s
+      });
+    } else if (enclosingMethod==='handleCommitRejected') {
+      check('controller/handleCommitRejected/ack',owner(site).body,site,s=>has(s,1),{
+        expression:(n,s)=>signature(n,'engine.rejectOutbound(messageId)')?s|1:s
+      });
+    } else if (enclosingMethod==='handleHostTransferAuthorized') {
+      check('controller/handleHostTransferAuthorized/ack',owner(site).body,site,s=>has(s,1),{
+        expression:(n,s)=>(awaited(n,'engine.recordHostSuccessionAuthorization')||awaited(n,'engine.recordHostTransferAuthorization'))?s|1:s
+      });
+    } else {
+      throw Error(`Unclassified ackDurableDelivery site in ${enclosingMethod}`);
+    }
+  }
+  const ackMethod=fn(root,'ackDurableDelivery');
+  const sendAck=one(nodes(ackMethod,n=>call(n,'this.sendClientFrame')),'delivery-ack send');
+  check('controller/ackDurableDelivery suppresses ordinary ACK during backlog replay',ackMethod.body,sendAck,s=>has(s,1),{
+    branch:(c,t,s)=>!t&&compact(c)==='this.replayingBacklog'?s|1:s
+  });
+  const backlogEnd=fn(root,'handleBacklogEnd');
+  const sendResumeComplete=one(nodes(backlogEnd,n=>call(n,'this.sendClientFrame')),'resume-complete send');
+  check('controller/handleBacklogEnd sends resume-complete only after snapshot reconciliation and request binding',backlogEnd.body,sendResumeComplete,s=>has(s,15),{
+    expression:(n,s)=>compact(n)==='this.resumeCompleteRequestId=requestId'?s|8:s,
+    branch:(c,t,s)=>{
+      if(!t&&compact(c)==='!this.replayingBacklog')s|=1;
+      if(!t&&compact(c)==='!this.roomStateSnapshotReceived')s|=2;
+      if(!t&&compact(c)==='this.resumeCompleteRequestId!==null')s|=4;
+      return s;
+    }
+  });
+  const pump=fn(root,'pumpGrantQueue');
+  const sendOrder=one(nodes(pump,n=>call(n,'this.sendClientFrame')),'order-request send');
+  check('controller/pumpGrantQueue requests order only when authenticated, active, not replaying, and no blocking outbox',pump.body,sendOrder,s=>has(s,1),{
+    branch:(c,t,s)=>!t&&compact(c)==='!this.authenticated||this.replayingBacklog||this.pendingGrant||!this.engine||this.hasBlockingOutbox()||this.grantQueue.length===0||!this.engine.isActive()'?s|1:s
+  });
+}
+controllerBoundaries(controller);
 // Negative controls are in-memory edits to this local verifier input. No modified
 // program is built or executed. Each change must fail the publication contract,
 // not just fail to parse or change the number of observed sites.
@@ -134,9 +208,15 @@ const command=fn(room,'handleSecureFrame');
 control('dispatch after an unawaited write',room,command,'await this.persistSecureRelayState','void this.persistSecureRelayState',receiptPaths,/relay\/handleSecureFrame\/effects/);
 control('dispatch after a caught write rejection',room,command,'this.sendSecureError(ws, "persistence-failed");\n        return;','this.sendSecureError(ws, "persistence-failed");',receiptPaths,/relay\/handleSecureFrame\/effects/);
 control('persist a different transition before dispatch',room,command,'persistSecureRelayState(transition.state','persistSecureRelayState(state',receiptPaths,/relay\/handleSecureFrame\/effects/);
+const alarmMethod=fn(room,'alarm');
+control('send host-path probe after an unawaited hostPath write',room,alarmMethod,'await this.persistHostPath(next);','void this.persistHostPath(next);',hostPathBoundaries,/relay\/alarm\/host-path-probe/);
 const browserStore=one(nodes(idb,n=>ts.isClassDeclaration(n)&&n.name?.text==='CryptoStateStore'),'browser store');
 const cas=fn(browserStore,'compareAndSetOpaqueState');
 control('publish at request success without transaction completion',idb,cas,'await done;\n      return { committed: true','void done;\n      return { committed: true',storeBoundaries,/IndexedDB\/compareAndSetOpaqueState/);
 control('take a normal branch that skips the write',idb,cas,'await requestResult(store.put(record))','if (revision > 1) await requestResult(store.put(record))',storeBoundaries,/IndexedDB\/compareAndSetOpaqueState/);
+control('transmit authentication before marking identity ambiguous',controller,fn(controller,'handleChallenge'),'await this.requireEngine().markAuthenticationAttempted();','void this.requireEngine().markAuthenticationAttempted();',controllerBoundaries,/controller\/handleChallenge\/sendAuthentication/);
+control('acknowledge inbound relay frame without awaiting engine persistence',controller,fn(controller,'handleRelay'),'const result = await engine.receive(','const result = void engine.receive(',controllerBoundaries,/controller\/handleRelay\/receive\/ack/);
+control('send resume-complete without authoritative room snapshot',controller,fn(controller,'handleBacklogEnd'),'await this.protocolClose("resume backlog omitted its authoritative room snapshot");\n      return;','await this.protocolClose("resume backlog omitted its authoritative room snapshot");',controllerBoundaries,/controller\/handleBacklogEnd/);
+control('send delivery-ack while replaying backlog',controller,fn(controller,'ackDurableDelivery'),'if (this.replayingBacklog) return;','if (false) return;',controllerBoundaries,/controller\/ackDurableDelivery/);
 mkdirSync(out,{recursive:true});writeFileSync(resolve(out,'boundaries.json'),JSON.stringify({method:'Nondeterministic path analysis of selected released TypeScript call sites. Receipts accrue only on normal returns; rejected promises take exceptional edges.',scope:'Same-invocation ordering, not a model of all aliases, cryptography, disk persistence, scheduler fairness, WebSocket receipt or all TypeScript behavior.',typescript:ts.version,sources:hashes,sites:results,negativeControls:controls},null,2)+'\n');
 console.log(`${results.length} implementation publication obligations passed; ${controls.length} in-memory negative controls rejected.`);

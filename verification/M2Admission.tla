@@ -33,7 +33,8 @@ Expire == /\ s.phase \in {"pending", "authorized", "add", "welcome", "bootstrap"
                              !.removal = s.addStored, !.ambiguous = FALSE]
 Remove == /\ s.removal /\ s' = [s EXCEPT !.removal = FALSE]
 Leave == /\ s.active /\ s' = [s EXCEPT !.phase = "retired", !.active = FALSE, !.removal = TRUE]
-Crash == /\ ~s.down /\ s' = [s EXCEPT !.down = TRUE]
+Crash == /\ ~s.down /\ s' = [s EXCEPT !.down = TRUE,
+                                      !.ambiguous = IF Broken = "DropAmbiguous" THEN FALSE ELSE @]
 Restore == /\ s.down /\ s' = [s EXCEPT !.down = FALSE]
 Next == (\E k \in 1..MaxOps : Request(k)) \/ Authorize \/ StoreAdd \/ Welcome
         \/ Bootstrap \/ (\E r, a \in {1, 2} : Prove(r, a)) \/ Activate
@@ -41,5 +42,6 @@ Next == (\E k \in 1..MaxOps : Request(k)) \/ Authorize \/ StoreAdd \/ Welcome
 Safety == /\ (s.active => s.authorized /\ s.addStored /\ s.welcome /\ s.proof)
           /\ (s.welcome => s.addStored)
           /\ ~s.reused
-          /\ (s.phase \in {"pending", "authorized", "add", "welcome", "bootstrap", "proof"} => ~s.active)
+          /\ (s.phase \in {"pending", "authorized", "add", "welcome", "bootstrap", "proof"} => ~s.active /\ s.ambiguous)
+          /\ (s.phase \in {"none", "active", "retired"} => ~s.ambiguous)
 =============================================================================

@@ -52,6 +52,56 @@ assert.equal(grant.body.statements.length,1); assert(ts.isReturnStatement(grant.
 prove('M1-exact-grant',grant.body.statements[0].expression,
   grantFields.flatMap(f=>['left','right'].map(side=>(['v','suite','logicalOrder','expiresAt'].includes(f)?num:word)(side+f,side+'.'+f))),
   `(and ${grantFields.map(f=>`(= left${f} right${f})`).join(' ')})`);
+const relayBranch=guarded(reduce,'frame.kind==="relay"').thenStatement;
+const grantChecks=nodes(relayBranch,n=>ts.isIfStatement(n)&&compact(n.expression).includes('grant.connectionId!==actor.connectionId'));
+assert.equal(grantChecks.length,3,'inventory commit, bootstrap and application grant-binding guards');
+for (const [index,kindName] of ['commit','bootstrap','application'].entries()) {
+  const guard=grantChecks[index];
+  assert(compact(guard.thenStatement).includes('returnreject("invalid-grant")'));
+  prove(`M1-${kindName}-grant-binding`,guard.expression,[bool('hasGrant','grant'),word('grantDevice','grant.deviceId'),word('actorDevice','actor.deviceId'),word('grantConn','grant.connectionId'),word('actorConn','actor.connectionId'),bool('exactGrant','grantEquals(frame.grant,grant)')],
+    '(and hasGrant (= grantDevice actorDevice) (= grantConn actorConn) exactGrant)',{rejects:true});
+  const parentBlock=guard.parent;
+  const expiry=parentBlock.statements[parentBlock.statements.indexOf(guard)+1];
+  assert(ts.isIfStatement(expiry)&&compact(expiry.thenStatement).includes('grant-expired'));
+  prove(`M1-${kindName}-grant-expiry`,expiry.expression,[num('now','now'),num('expiresAt','grant.expiresAt')],'(< now expiresAt)',{rejects:true});
+}
+const joinProofBranch=guarded(relayBranch,'frame.relayKind==="join-proof"').thenStatement;
+const joinProofGuard=guarded(joinProofBranch,'proofGrant.connectionId!==actor.connectionId');
+assert(compact(joinProofGuard.thenStatement).includes('returnreject("invalid-admission")'));
+prove('M2-join-proof-binding',joinProofGuard.expression,[word('phase','member.pendingPhase'),word('storedAdmission','member.admissionId'),word('frameAdmission','frame.admissionId'),word('storedWelcome','member.welcomeMessageId'),word('frameWelcome','frame.welcomeMessageId'),word('storedProof','member.proofMessageId'),bool('hasGrant','proofGrant'),word('grantConn','proofGrant.connectionId'),word('actorConn','actor.connectionId'),bool('exactGrant','grantEquals(frame.grant,proofGrant)'),num('grantOrder','frame.grant.logicalOrder'),num('nextOrder','state.nextLogicalOrder')],
+  '(and (= phase "awaiting-proof") (= storedAdmission frameAdmission) (= storedWelcome frameWelcome) (= storedProof "@null") hasGrant (= grantConn actorConn) exactGrant (= grantOrder nextOrder))',{rejects:true});
+const joinProofExpiry=guarded(joinProofBranch,'now>=proofGrant.expiresAt');
+assert(compact(joinProofExpiry.thenStatement).includes('returnreject("grant-expired")'));
+prove('M2-join-proof-expiry',joinProofExpiry.expression,[num('now','now'),num('expiresAt','proofGrant.expiresAt')],'(< now expiresAt)',{rejects:true});
+const appPreviewGuard=guarded(relayBranch,'!isHost&&!automaticSuccession&&(!host||host.backlog.length!==0)');
+assert(compact(appPreviewGuard.thenStatement).includes('returnreject("recipient-unavailable")'));
+prove('M1-application-preview-readiness',appPreviewGuard.expression,[bool('isHost','isHost'),bool('automaticSuccession','automaticSuccession'),bool('hostConnected','host'),num('hostBacklog','host.backlog.length')],
+  '(or isHost automaticSuccession (and hostConnected (= hostBacklog 0)))',{rejects:true});
+const commitBranch=one(nodes(relayBranch,n=>ts.isIfStatement(n)&&compact(n.expression)==='frame.relayKind==="commit"'),'commit branch').thenStatement;
+const commitPreviewGuard=guarded(commitBranch,'!host||host.backlog.length!==0');
+assert(compact(commitPreviewGuard.thenStatement).includes('returnreject("recipient-unavailable")'));
+prove('M1-commit-preview-readiness',commitPreviewGuard.expression,[bool('hostConnected','host'),num('hostBacklog','host.backlog.length')],
+  '(and hostConnected (= hostBacklog 0))',{rejects:true});
+const transferAuthGuard=guarded(relayBranch,'transferAuthorization.authorizationId!==frame.authorizationId');
+assert(compact(transferAuthGuard.thenStatement).includes('returnreject("invalid-reference")'));
+prove('M4-host-transfer-authorization',transferAuthGuard.expression,[word('relayKind','frame.relayKind'),bool('isHost','isHost'),bool('hasAuth','transferAuthorization'),word('authId','transferAuthorization.authorizationId'),word('frameAuthId','frame.authorizationId'),word('authTarget','transferAuthorization.targetDeviceId'),word('actorDevice','actor.deviceId'),word('authHost','transferAuthorization.hostDeviceId'),word('stateHost','state.hostDeviceId'),num('now','now'),num('authExpiresAt','transferAuthorization.expiresAt')],
+  '(or (distinct relayKind "host-transfer-accept") (and (not isHost) hasAuth (= authId frameAuthId) (= authTarget actorDevice) (= authHost stateHost) (< now authExpiresAt)))',{rejects:true});
+const successionSidecarGuard=guarded(relayBranch,'authorityEvent.content.policyEventId!==transferAuthorization?.policyEventId');
+assert(compact(successionSidecarGuard.thenStatement).includes('returnreject("invalid-reference")'));
+prove('M4-succession-sidecar-binding',successionSidecarGuard.expression,[bool('delegated','automaticSuccession'),word('eventPolicy','authorityEvent.content.policyEventId'),word('authPolicy','transferAuthorization?.policyEventId'),word('eventAuth','authorityEvent.content.authorizationId'),word('authId','transferAuthorization.authorizationId')],
+  '(and delegated (= eventPolicy authPolicy) (= eventAuth authId))',{rejects:true});
+const resumeCompleteBranch=guarded(reduce,'frame.kind==="resume-complete"').thenStatement;
+const resumePhaseGuard=guarded(resumeCompleteBranch,'member.resumePhase!=="replaying-backlog"');
+assert(compact(resumePhaseGuard.thenStatement).includes('returnreject("invalid-lifecycle")'));
+prove('M3-relay-resume-phase',resumePhaseGuard.expression,[word('status','member.status'),word('phase','member.resumePhase')],
+  '(and (= status "pending") (= phase "replaying-backlog"))',{rejects:true});
+assert.equal(compact(variable(resumeCompleteBranch,'lastMessageId')),'member.backlog.length===0?member.resumeRequestId:backlogEntryMessageId(member.backlog[member.backlog.length-1])');
+const resumeNullGuard=guarded(resumeCompleteBranch,'lastMessageId===null');
+assert(compact(resumeNullGuard.thenStatement).includes('returnreject("invalid-state")'));
+const resumeTermGuard=guarded(resumeCompleteBranch,'frame.lastMessageId!==lastMessageId');
+assert(compact(resumeTermGuard.thenStatement).includes('returnreject("invalid-reference")'));
+prove('M3-relay-resume-terminator',resumeTermGuard.expression,[word('wireEnd','frame.lastMessageId'),word('currentEnd','lastMessageId')],
+  '(= wireEnd currentEnd)',{rejects:true,assumes:'(distinct currentEnd "@null")'});
 const activation=guarded(reduce,'frame.kind==="activate"').thenStatement;
 const proofGuard=guarded(activation,'pending.proofFrame.grant.logicalOrder');
 assert(compact(proofGuard.thenStatement).includes('returnreject("invalid-admission")'));

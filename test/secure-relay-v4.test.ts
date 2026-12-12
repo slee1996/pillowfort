@@ -821,6 +821,93 @@ describe("protocol-v4 cryptographic admission barrier", () => {
     ]);
     expect(importSecureRelayStateV4(exportSecureRelayStateV4(bootstrapped.state))).not.toBeNull();
   });
+
+  it("queues Welcome/bootstrap for a transiently disconnected pending joiner and mints the deferred proof grant on idempotent reconnect", async () => {
+    const setup = await setupRoom();
+    let state = setup.state;
+    const guest1 = actor(setup.ids(), setup.ids(), "invitation");
+    const admissionId = setup.ids();
+    const signaturePublicKey = setup.ids(32);
+    const keyPackage = setup.ids(8);
+    const joinFrame = {
+      kind: "join" as const,
+      requestId: admissionId,
+      signaturePublicKey,
+      hello: hello(state.roomInstance, guest1.deviceId, keyPackage),
+      memberBinding: await memberBinding(
+        "admission", state.roomInstance, guest1.deviceId, admissionId, signaturePublicKey, keyPackage, setup.ids,
+      ),
+    };
+    state = accepted(await reduceSecureRelayV4(state, guest1, joinFrame, {
+      now: tick(setup.clock), nextGrantTokenId: setup.ids(),
+    })).state;
+
+    // Pending joiner loses its socket before Host completes Add -> Welcome -> bootstrap.
+    state = accepted(disconnectSecureRelayDeviceV4(state, guest1, {
+      now: tick(setup.clock), nextGrantTokenId: setup.ids(),
+    })).state;
+    expect(state.members.find((m) => m.deviceId === guest1.deviceId)?.status).toBe("disconnected");
+
+    const addOrder = await requestGrant(state, setup.host, setup.ids, setup.clock);
+    const commitMessageId = setup.ids();
+    state = accepted(await reduceSecureRelayV4(addOrder.state, setup.host, {
+      kind: "relay", relayKind: "commit", admissionId, grant: addOrder.grant,
+      envelope: envelope(state.roomInstance, commitMessageId, "group", setup.ids(8)),
+    }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
+    state = await ackAll(state, setup.ids, setup.clock);
+
+    const welcomeMessageId = setup.ids();
+    const welcomed = accepted(await reduceSecureRelayV4(state, setup.host, {
+      kind: "relay", relayKind: "welcome", admissionId, commitMessageId,
+      envelope: envelope(state.roomInstance, welcomeMessageId, "device", setup.ids(8), guest1.deviceId),
+    }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
+    expect(effect(welcomed.effects, "route-relay").toDeviceIds).toEqual([]);
+    state = welcomed.state;
+
+    const bootOrder = await requestGrant(state, setup.host, setup.ids, setup.clock);
+    const bootstrapMessageId = setup.ids();
+    const bootstrapped = accepted(await reduceSecureRelayV4(bootOrder.state, setup.host, {
+      kind: "relay", relayKind: "bootstrap", admissionId, welcomeMessageId, grant: bootOrder.grant,
+      envelope: envelope(state.roomInstance, bootstrapMessageId, "group", setup.ids(8)),
+    }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
+    expect(bootstrapped.effects.some((candidate) => candidate.type === "order-granted"
+      && candidate.toDeviceId === guest1.deviceId)).toBe(false);
+    state = bootstrapped.state;
+
+    // Disconnected pending joiner at awaiting-proof with proofGrant === null must round-trip cleanly.
+    const restored = importSecureRelayStateV4(exportSecureRelayStateV4(state));
+    expect(restored).not.toBeNull();
+    const disconnectedPending = restored!.members.find((m) => m.deviceId === guest1.deviceId)!;
+    expect(disconnectedPending).toMatchObject({
+      status: "disconnected",
+      pendingPhase: "awaiting-proof",
+      proofGrant: null,
+    });
+    expect(disconnectedPending.backlog.map(backlogId)).toEqual([welcomeMessageId, bootstrapMessageId]);
+
+    // Joiner reconnects on a new socket with an idempotent join and receives replayed Welcome+bootstrap + deferred proofGrant.
+    const guest2 = actor(guest1.deviceId, setup.ids(), "invitation");
+    const reconnected = accepted(await reduceSecureRelayV4(restored!, guest2, joinFrame, {
+      now: tick(setup.clock), nextGrantTokenId: setup.ids(),
+    }));
+    expect(effect(reconnected.effects, "replay-backlog").entries.map(backlogId)).toEqual([
+      welcomeMessageId, bootstrapMessageId,
+    ]);
+    const proofGrant = effect(reconnected.effects, "order-granted").grant;
+    expect(proofGrant.deviceId).toBe(guest2.deviceId);
+    state = await ackThrough(reconnected.state, guest2, bootstrapMessageId, setup.ids, setup.clock);
+
+    const proofMessageId = setup.ids();
+    state = accepted(await reduceSecureRelayV4(state, guest2, {
+      kind: "relay", relayKind: "join-proof", admissionId, welcomeMessageId, grant: proofGrant,
+      envelope: envelope(state.roomInstance, proofMessageId, "group", setup.ids(8)),
+    }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
+    const activated = accepted(await reduceSecureRelayV4(state, setup.host, {
+      kind: "activate", v: 4, suite: 1, roomInstance: state.roomInstance,
+      requestId: setup.ids(), deviceId: guest2.deviceId, admissionId, proofMessageId, signaturePublicKey,
+    }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
+    expect(activated.state.members.find((m) => m.deviceId === guest2.deviceId)?.status).toBe("active");
+  });
 });
 
 describe("protocol-v4 durable delivery and takeover", () => {

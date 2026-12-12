@@ -1205,7 +1205,8 @@ function parseMember(value: unknown): SecureRelayMemberStateV4 | null {
         || value.welcomeMessageId === null || value.proofMessageId !== null || proofFrame !== null
         || proofGrant !== null) return null;
     } else if (value.keyPackage !== null || value.admissionCommitMessageId === null
-      || value.welcomeMessageId === null || proofGrant === null
+      || value.welcomeMessageId === null
+      || (proofGrant === null && (status !== "disconnected" || value.proofMessageId !== null))
       || (value.proofMessageId === null) !== (proofFrame === null)) return null;
   } else if (value.admissionId !== null || value.admissionExpiresAt !== null
     || value.keyPackage !== null || value.keyPackageDigest !== null
@@ -3398,6 +3399,11 @@ export async function reduceSecureRelayV4(
       if (existing.proofGrant) {
         const { connectionId: _connectionId, ...wireGrant } = existing.proofGrant;
         effects.push({ type: "order-granted", toDeviceId: existing.deviceId, grant: wireGrant });
+      } else if (existing.pendingPhase === "awaiting-proof") {
+        const proofGrantError = issueAdmissionProofGrant(
+          state, existing, now, options.nextGrantTokenId, effects,
+        );
+        if (proofGrantError) return reject(proofGrantError);
       }
       return { ok: true, state, effects };
     }
@@ -3604,7 +3610,8 @@ export async function reduceSecureRelayV4(
       if (frame.admissionId !== undefined) {
         if (!isHost) return reject("host-required");
         const pending = state.members.find((candidate) => candidate.admissionId === frame.admissionId);
-        if (!pending || pending.status !== "pending" || pending.pendingPhase !== "awaiting-welcome"
+        if (!pending || (pending.status !== "pending" && pending.status !== "disconnected")
+          || pending.pendingPhase !== "awaiting-welcome"
           || pending.admissionCommitMessageId !== null) return reject("invalid-admission");
         pending.admissionCommitMessageId = envelope.messageId;
       }
@@ -3652,7 +3659,8 @@ export async function reduceSecureRelayV4(
       if (member.backlog.length !== 0) return reject("delivery-pending");
       if (envelope.route !== "device" || envelope.to === undefined) return reject("invalid-route");
       const pending = memberById(state, envelope.to);
-      if (!pending || pending.status !== "pending" || pending.pendingPhase !== "awaiting-welcome"
+      if (!pending || (pending.status !== "pending" && pending.status !== "disconnected")
+        || pending.pendingPhase !== "awaiting-welcome"
         || pending.admissionId !== frame.admissionId
         || pending.admissionCommitMessageId !== frame.commitMessageId) return reject("invalid-admission");
       pending.pendingPhase = "awaiting-bootstrap";
@@ -3683,7 +3691,8 @@ export async function reduceSecureRelayV4(
       if (member.backlog.length !== 0) return reject("delivery-pending");
       if (envelope.route !== "group" || envelope.to !== undefined) return reject("invalid-route");
       const pending = state.members.find((candidate) => candidate.admissionId === frame.admissionId);
-      if (!pending || pending.status !== "pending" || pending.pendingPhase !== "awaiting-bootstrap"
+      if (!pending || (pending.status !== "pending" && pending.status !== "disconnected")
+        || pending.pendingPhase !== "awaiting-bootstrap"
         || pending.welcomeMessageId !== frame.welcomeMessageId) return reject("invalid-admission");
       const grant = state.currentGrant;
       if (!grant || grant.deviceId !== actor.deviceId || grant.connectionId !== actor.connectionId
@@ -3711,7 +3720,8 @@ export async function reduceSecureRelayV4(
       // earlier accepted bootstrap and cleanup transition, but never append to
       // the retired member or mint it a proof grant.
       const routedPending = memberById(state, pending.deviceId);
-      if (routedPending?.status === "pending" && routedPending.admissionId === frame.admissionId) {
+      if ((routedPending?.status === "pending" || routedPending?.status === "disconnected")
+        && routedPending.admissionId === frame.admissionId) {
         const pendingDelivery = appendBacklog(state, routedPending, {
           kind: "relay",
           receivedAt: now,

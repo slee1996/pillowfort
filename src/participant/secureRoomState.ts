@@ -1100,9 +1100,17 @@ function validateState(state: SecureRoomDurableStateV1): void {
     validatePendingCommitSecrets(commitRollback.pendingCommitSecrets, commitRollback.applicationState);
     validateApplicationCounter(commitRollback.applicationState, state.deviceId, commitRollback.nextDeviceSequence);
     const pendingCommit = state.pendingOutbox[state.pendingOutbox.length - 1];
+    const retireControl = pendingCommit?.kind === "commit"
+      ? state.pendingRelayControls.find((control): control is Extract<SecureRoomPendingRelayControlV1, { kind: "retire-member" }> =>
+          control.kind === "retire-member" && control.commitMessageId === pendingCommit.messageId) ?? null
+      : null;
+    const expectedCommitPrefix = retireControl
+      ? commitRollback.pendingOutbox.filter((entry) =>
+          entry.kind !== "admission" || entry.addedDeviceId !== retireControl.deviceId)
+      : commitRollback.pendingOutbox;
     if (
-      state.pendingOutbox.length !== commitRollback.pendingOutbox.length + 1 ||
-      !pendingOutboxEqual(state.pendingOutbox.slice(0, -1), commitRollback.pendingOutbox) ||
+      state.pendingOutbox.length !== expectedCommitPrefix.length + 1 ||
+      !pendingOutboxEqual(state.pendingOutbox.slice(0, -1), expectedCommitPrefix) ||
       !pendingCommit || (pendingCommit.kind !== "commit" && pendingCommit.kind !== "admission") ||
       pendingCommit.messageId !== commitRollback.messageId ||
       pendingCommit.grant === null ||

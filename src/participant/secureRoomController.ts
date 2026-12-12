@@ -3997,6 +3997,17 @@ export class SecureRoomController {
       this.pumpGrantQueue();
       return;
     }
+    if (frame.code === "invalid-reference" && this.replayingBacklog && this.resumeCompleteRequestId !== null) {
+      // Concurrent room activity or host succession appended to the relay backlog
+      // after backlog-end was emitted. Reconnect for a fresh replay boundary
+      // rather than terminally killing an otherwise healthy active member.
+      this.resumeCompleteRequestId = null;
+      this.roomStateSnapshotReceived = false;
+      this.authenticated = false;
+      this.closeSocket("stale resume replay boundary");
+      this.scheduleReconnect();
+      return;
+    }
     await this.protocolClose("relay rejected secure protocol state");
   }
 

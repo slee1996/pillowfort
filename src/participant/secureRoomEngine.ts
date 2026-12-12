@@ -1889,8 +1889,6 @@ export class SecureRoomEngine {
     const controlIndex = this.durable.pendingRelayControls.findIndex((control) =>
       control.kind === "admission-barrier" && control.deviceId === deviceId);
     if (controlIndex < 0) return false;
-    this.assertNoPendingApplication();
-    const pendingRelayControls = cloneSecureRoomPendingRelayControlsV1(this.durable.pendingRelayControls);
     const rosterContainsDevice = SecureRoomEngine.normalizeRoster(this.requireSession().roster())
       .some((entry) => entry.deviceId === deviceId);
     if (status === "active") {
@@ -1903,6 +1901,8 @@ export class SecureRoomEngine {
       // MLS Remove commit actually erases this leaf.
       return false;
     }
+    this.assertNoPendingApplication();
+    const pendingRelayControls = cloneSecureRoomPendingRelayControlsV1(this.durable.pendingRelayControls);
     const barrier = pendingRelayControls[controlIndex];
     if (barrier.kind !== "admission-barrier") throw new SecureRoomEngineError("state-invalid", "admission barrier changed kind");
     pendingRelayControls.splice(controlIndex, 1);

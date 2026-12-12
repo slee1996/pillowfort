@@ -11,6 +11,8 @@ const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 // hook gets a fresh runtime to tear down.
 const groups = [
   ["test/mls-protocol-v4.test.ts", "test/openmls-wasm-zeroization.test.ts"],
+  ["test/participant-chaos.test.ts"],
+  ["test/relay-conformance-fuzz.test.ts"],
   ["test/secure-room-engine.test.ts"],
   ["test/security-boundaries.test.ts"],
   ["test/secure-server-runtime-v4.test.ts"],

@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULES = ['M1Delivery', 'M2Admission', 'M3Resume', 'M4Succession', 'RepeatedResume', 'Coordination']
+MODULES = ['M1Delivery', 'M2Admission', 'M3Resume', 'M4Succession', 'RepeatedResume',
+           'ResumeAcrossSuccession', 'ReconnectRace', 'Coordination']
 
 
 def main():

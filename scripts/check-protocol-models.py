@@ -35,8 +35,8 @@ def main():
                  ("composed-full-finite", "Coordination", 1, 1, "None", 4, 0)]
     profiles += [(f"mutation-{mutation}", module, 2, 2, mutation, None, None) for module, mutation in
                  [("M1Delivery", "Persistence"), ("M1Delivery", "Grant"), ("M1Delivery", "Preview"),
-                  ("M2Admission", "KeyReuse"), ("M3Resume", "Snapshot"), ("M4Succession", "Target"),
-                  ("M4Succession", "DelayedOffer")]]
+                  ("M2Admission", "KeyReuse"), ("M2Admission", "DropAmbiguous"), ("M3Resume", "Snapshot"),
+                  ("M4Succession", "Target"), ("M4Succession", "DelayedOffer")]]
     profiles += [("mutation-Interlock", "Coordination", 1, 1, "Interlock", 2, 8)]
     coupled = "ResumeAcrossSuccession"
     witnesses = {"witness-RecoveredGuest": "NoRecoveredGuest", "witness-SecondRecovery": "NoSecondRecovery"}
