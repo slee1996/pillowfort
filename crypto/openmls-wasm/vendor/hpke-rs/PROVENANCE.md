@@ -102,6 +102,29 @@ snapshot/wire-format migration is used. Remove these patches only when a
 compatible upstream graph has neither the vulnerable integer dependency nor
 the unmaintained timer dependencies, and preserves these protections.
 
+## December 2026 dependency remediation
+
+- [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html)
+  affects `curve25519-dalek` `1.1.0–5.0.0` (AVX-512 backend); its fixed version
+  is `>=5.1.0`. Upstream `openmls_rust_crypto` only migrates to `ed25519-dalek`
+  3.0 in pre-release `0.7.0-rc.2` (which also requires `hpke` 0.8 and
+  `tls_codec` 0.5). Because `ed25519-dalek` and `x25519-dalek` are depended on
+  exclusively by the three already-vendored suite-1 crates
+  (`hpke-rs-rust-crypto`, `openmls-rust-crypto`, and
+  `openmls-basic-credential`), upgrading them directly to `x25519-dalek` 3.0.0
+  and `ed25519-dalek` 3.0.0 resolves `curve25519-dalek` 5.1.0 cleanly without
+  advisory suppression or wire/snapshot changes. To keep the existing
+  `rand_core` 0.6 RNGs unchanged across those crates, key generation fills a
+  32-byte stack seed via `fill_bytes`, constructs `X25519StaticSecret::from` or
+  `SigningKey::from_bytes`, and immediately calls `zeroize()`.
+- [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html),
+  [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html),
+  and
+  [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html)
+  affect `serde_json` 1.0.151; the root crate pin is updated to `=1.0.157`.
+- Yanked crates `serde` / `serde_core` / `serde_derive` 1.0.229 and
+  `pin-project-lite` 0.2.17 are updated in `Cargo.lock` to 1.0.230 and 0.2.19.
+
 ## Rebuilding reviewed browser artifacts
 
 These dependency/source changes require rebuilding the committed browser

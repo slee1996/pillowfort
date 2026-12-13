@@ -889,7 +889,7 @@
       <ul>
         <li><strong>Telemetry collector allowlist drift</strong>: Added missing <code>room_next_event</code> and <code>room_cancel_event_wait</code> tools to <code>observability/collector.yaml:87</code> and guarded sync with <code>docs/agents/tools.json</code> in <code>test/telemetry.test.ts</code>.</li>
         <li><strong>Upstream TLAPM CI asset 404</strong>: Re-pinned <code>.github/workflows/protocol-induction.yml</code> and <code>scripts/check-protocol-proofs.py</code> to TLAPM <code>3d9a552</code> (asset <code>865509657</code>, SHA-256 verified) with Z3 4.13.3.</li>
-        <li><strong>Locked dependency CVEs</strong>: Upgraded <code>wrangler</code> to <code>4.173.1</code> (clearing <code>ws</code> / <code>miniflare</code> high CVE) and updated <code>cross-spawn</code> (clearing critical Windows command-injection CVEs) so <code>npm audit --package-lock-only --audit-level=moderate</code> reports <code>0 vulnerabilities</code> across root, <code>client/</code>, and <code>hosted-mcp/</code>.</li>
+        <li><strong>Locked dependency CVEs (npm &amp; RustSec)</strong>: Upgraded <code>wrangler</code> to <code>4.173.1</code> and updated <code>cross-spawn</code> so <code>npm audit --package-lock-only --audit-level=moderate</code> reports <code>0 vulnerabilities</code> across root, <code>client/</code>, and <code>hosted-mcp/</code>. Upgraded the OpenMLS WASM provider lockfile to <code>serde_json 1.0.157</code>, <code>serde 1.0.230</code>, <code>pin-project-lite 0.2.19</code>, and <code>ed25519-dalek 3.0.0</code> / <code>x25519-dalek 3.0.0</code> (<code>curve25519-dalek 5.1.0</code>) across the three suite-1 vendor crates, clearing all 4 RustSec advisories (<code>RUSTSEC-2026-0620</code>, <code>-0649</code>, <code>-0650</code>, <code>-0659</code>) and all yanked warnings, then rebuilt and re-pinned the browser WASM artifacts under Rust <code>1.94.1</code> and <code>wasm-bindgen 0.2.120</code>.</li>
       </ul>
     </div>
 
@@ -964,10 +964,10 @@
           <td>74/74 tests · 21/21 wire families · 2,179 persistable post-states · 100% conformance predicates hit</td>
         </tr>
         <tr>
-          <td>Dependency audit</td>
-          <td><code>npm audit --package-lock-only --audit-level=moderate</code></td>
+          <td>Dependency &amp; RustSec audit</td>
+          <td><code>npm audit</code> · <code>cargo-audit</code> · <code>cargo test --test hpke_suite1</code></td>
           <td><span class="badge pass">Pass</span></td>
-          <td>0 vulnerabilities across root, <code>client/</code>, and <code>hosted-mcp/</code> (<code>wrangler 4.173.1</code>)</td>
+          <td>0 npm CVEs (root, <code>client/</code>, <code>hosted-mcp/</code>); 0 RustSec vulnerabilities &amp; 0 warnings; 6/6 RFC 9180 / suite-1 tests pass; 4/4 rebuilt WASM artifacts verified</td>
         </tr>
         <tr>
           <td>Z3 AST guards &amp; CFG boundaries</td>

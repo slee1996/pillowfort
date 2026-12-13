@@ -14,9 +14,10 @@ use openmls_traits::{
 
 use ed25519_dalek::Signer as _;
 
-use rand::rngs::OsRng;
+use rand::{rngs::OsRng, RngCore as _};
 use serde::{Deserialize, Serialize};
 use tls_codec::{TlsDeserialize, TlsDeserializeBytes, TlsSerialize, TlsSize};
+use zeroize::Zeroize as _;
 
 /// A signature key pair for the basic credential.
 ///
@@ -75,7 +76,10 @@ impl SignatureKeyPair {
     pub fn new(signature_scheme: SignatureScheme) -> Result<Self, CryptoError> {
         let (private, public) = match signature_scheme {
             SignatureScheme::ED25519 => {
-                let sk = ed25519_dalek::SigningKey::generate(&mut OsRng);
+                let mut seed = [0u8; ed25519_dalek::SECRET_KEY_LENGTH];
+                OsRng.fill_bytes(&mut seed);
+                let sk = ed25519_dalek::SigningKey::from_bytes(&seed);
+                seed.zeroize();
                 let pk = sk.verifying_key().to_bytes().into();
                 (sk.to_bytes().into(), pk)
             }

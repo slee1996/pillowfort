@@ -129,8 +129,10 @@ impl HpkeCrypto for HpkeRustCrypto {
     ) -> Result<(Vec<u8>, Vec<u8>), Error> {
         match alg {
             KemAlgorithm::DhKem25519 => {
-                let rng = &mut prng.rng;
-                let sk = X25519StaticSecret::random_from_rng(&mut *rng);
+                let mut secret_bytes = [0u8; 32];
+                prng.rng.fill_bytes(&mut secret_bytes);
+                let sk = X25519StaticSecret::from(secret_bytes);
+                secret_bytes.zeroize();
                 let pk = X25519PublicKey::from(&sk).as_bytes().to_vec();
                 let sk = sk.to_bytes().to_vec();
                 Ok((pk, sk))

@@ -21,6 +21,7 @@ use openmls_traits::{
 use rand::{RngCore, SeedableRng};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use tls_codec::SecretVLBytes;
+use zeroize::Zeroize;
 
 use crate::hmac;
 
@@ -210,7 +211,10 @@ impl OpenMlsCrypto for RustCrypto {
                     .rng
                     .write()
                     .map_err(|_| CryptoError::InsufficientRandomness)?;
-                let sk = ed25519_dalek::SigningKey::generate(&mut *rng);
+                let mut seed = [0u8; ed25519_dalek::SECRET_KEY_LENGTH];
+                rng.fill_bytes(&mut seed);
+                let sk = ed25519_dalek::SigningKey::from_bytes(&seed);
+                seed.zeroize();
                 let pk = sk.verifying_key().to_bytes().into();
                 Ok((sk.to_bytes().into(), pk))
             }

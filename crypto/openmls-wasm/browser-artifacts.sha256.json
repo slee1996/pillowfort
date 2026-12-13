@@ -2,11 +2,11 @@
   "schema": 1,
   "rustToolchain": "1.94.1",
   "wasmBindgen": "0.2.120",
-  "sourceSha256": "998110e761c572a370cf2bc058ae7b4b5de784ac4f20e47f7904040be3a406ee",
+  "sourceSha256": "d73c754d2d813ebacb49a9e563177108965446b9490c5457e37db4d6d59730d0",
   "artifacts": {
     "pillowfort_openmls.d.ts": "40c5f3d716b4f0dec3cd119f02eb44d6fc778a5b81064b99aac8207367e77e97",
     "pillowfort_openmls.js": "37d72c68b20c436113beb18c9cb8a1491726ed57e9fb292b7d544eecde0934ec",
-    "pillowfort_openmls_bg.wasm": "6cbbe00c300191247272031c754bb2e1d2013ab9ff52e0f6c615712a2bb35a94",
+    "pillowfort_openmls_bg.wasm": "819a490130d96d1ef59a600ac3ff4117192930c90eae84d12562156823c2eb67",
     "pillowfort_openmls_bg.wasm.d.ts": "46092308c16e9d571f51091019768995a235d32707b25a268f19cd7e4273f842"
   }
 }
