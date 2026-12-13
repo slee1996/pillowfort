@@ -1,0 +1,74 @@
+{
+  "scope": "Dedicated local workerd Durable Object, hibernatable WebSockets, production browser bundle, MLS and IndexedDB. Not the Cloudflare edge.",
+  "environment": {
+    "os": "linux",
+    "release": "7.0.0-1018-aws",
+    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "logicalCpus": 4,
+    "memoryBytes": 16463388672,
+    "bun": "1.4.4",
+    "playwright": "1.65.0",
+    "chromium": "158.0.8127.18"
+  },
+  "benchmarks": [],
+  "faults": [
+    {
+      "fault": "sleep-awake-control",
+      "controlOnly": true,
+      "windowStartUtcMs": 1797120605450,
+      "windowEndUtcMs": 1797120619466,
+      "samplingIntervalMs": 1500,
+      "offers": [],
+      "signedAcceptances": [],
+      "peerObservedSwitches": [],
+      "samples": [
+        {
+          "submittedAt": 1797120605460,
+          "receivedAt": 1797120605543
+        },
+        {
+          "submittedAt": 1797120606973,
+          "receivedAt": 1797120607048
+        },
+        {
+          "submittedAt": 1797120608486,
+          "receivedAt": 1797120608562
+        },
+        {
+          "submittedAt": 1797120610005,
+          "receivedAt": 1797120610080
+        },
+        {
+          "submittedAt": 1797120611520,
+          "receivedAt": 1797120611599
+        },
+        {
+          "submittedAt": 1797120613045,
+          "receivedAt": 1797120613120
+        },
+        {
+          "submittedAt": 1797120614560,
+          "receivedAt": 1797120614637
+        },
+        {
+          "submittedAt": 1797120616078,
+          "receivedAt": 1797120616158
+        },
+        {
+          "submittedAt": 1797120617594,
+          "receivedAt": 1797120617670
+        },
+        {
+          "submittedAt": 1797120619113,
+          "receivedAt": 1797120619187
+        },
+        {
+          "submittedAt": 1797120619458,
+          "receivedAt": 1797120619532
+        }
+      ],
+      "assumption": "Both observer clocks and the local Worker share the awake machine. A hardware result additionally requires independent OS sleep and full-wake evidence."
+    }
+  ],
+  "passed": true
+}

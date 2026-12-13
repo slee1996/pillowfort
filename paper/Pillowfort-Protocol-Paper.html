@@ -29,7 +29,7 @@ Rooms</title>
 id="pillowfort-host-succession-by-consent-in-encrypted-rooms">Pillowfort:
 Host Succession by Consent in Encrypted Rooms</h1>
 <div class="subtitle">
-Protocol v4 · Profile CS1 · Evidence edition 15 · 24 November 2026
+Protocol v4 · Profile CS1 · Evidence edition 16 · 12 December 2026
 </div>
 <h2 class="abstract-heading" id="abstract">Abstract</h2>
 <p>Pillowfort is a protocol for temporary encrypted rooms shared by
@@ -189,7 +189,13 @@ transmission. Existing members receive the commit; only the joining
 device receives its corresponding Welcome and ratchet-tree material. The
 joiner stores its MLS state, applies a history-redacted bootstrap, and
 submits a device-signed profile proof. Activation follows validation of
-that proof against the admitted credential.</p>
+that proof against the admitted credential. If the joining socket
+transiently disconnects after join authentication, MLS Add, Welcome, or
+join-proof submission, the relay keeps the unactivated member reported
+as pending in peer snapshots, queues Welcome and bootstrap delivery
+until idempotent join reconnect, and allows post-proof activation into a
+disconnected active state that the joiner reconciles via device-proof
+resume.</p>
 <figure id="fig-admission">
 <img src="assets/fig-02-admission.svg" alt="Admission sequence showing invitation verification, explicit host authorization, MLS Add, targeted Welcome and bootstrap, proof validation, and relay activation.">
 <figcaption>
@@ -299,7 +305,12 @@ and accepts the exact replay terminator. The relay activates the device
 only after matching resume completion; ordinary outbound work remains
 blocked until the corresponding acknowledgment. A replacement socket
 starts a new completion even when the last replayed message is
-unchanged.</p>
+unchanged. If concurrent traffic advances the relay backlog after
+<code>backlog-end</code>, the relay rejects the superseded completion
+with <code>invalid-reference</code> and the participant reconnects for a
+fresh replay boundary; non-self live lifecycle notices arriving during
+replay defer to causal backlog application and snapshot
+reconciliation.</p>
 <p>Historical removal markers must remain paired with the membership
 transition that justifies removal. Backlog acknowledgment is
 prefix-based: acknowledging a later identifier cannot discard an
@@ -646,30 +657,81 @@ href="https://github.com/slee1996/pillowfort/tree/cbd7977df9df29bb6e80baf34a3f32
 <td style="text-align: left;">Recoverable local storage failure; no
 guarantee of physical erasure.</td>
 </tr>
+<tr>
+<td style="text-align: left;">Transient mid-admission disconnects and
+stale replay boundaries do not terminate honest peers.</td>
+<td style="text-align: left;">In <a
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/test/participant-chaos.test.ts">real-OpenMLS
+chaos scenarios</a> and <a
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/test/secure-relay-v4.test.ts">relay
+regressions</a>, joiner disconnects on Welcome and after join-proof
+completed via reconnect or device resume without closing the host; a
+returning guest recovered cleanly from a superseded
+<code>backlog-end</code>.</td>
+<td style="text-align: left;"><a
+href="https://github.com/slee1996/pillowfort/tree/299cccf686e97ae0152df2c505a3fbf24457d758"><code>299cccf6</code></a></td>
+<td style="text-align: left;">Deterministic in-process WASM and
+conformance-relay schedules; not WAN packet loss or Byzantine peer
+splits.</td>
+</tr>
 </tbody>
 </table>
 <p>The <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r13/paper/evidence/qualification-r13/deployment.json">released
-runtime</a> passed 594 application and 14 hosted-adapter tests. An <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/relay-conformance.json">independent
-observer</a> checked 2,152 accepted and 40 rejected relay steps. <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/models.json">Finite
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/qualification.json">released
+runtime</a> (<code>299cccf6</code>) passed 621 application tests, 15
+hosted-adapter tests, and 6 native RFC 9180 / suite-1 provider tests
+with zero npm audit or RustSec advisories (<code>cargo-audit</code>
+0.22.2 across 120 locked crates under <code>curve25519-dalek</code>
+5.1.0 and <code>serde_json</code> 1.0.157). An <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/relay-conformance.json">independent
+observer</a> checked 2,179 accepted and 40 rejected relay steps across
+74 regression tests, plus 20 seeded adversarial rooms of 300 transitions
+each (136,467 assertions) in a stateful conformance fuzzer. <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/models.json">Finite
 exploration</a> found no safety violation in 20 intact configurations,
-detected all 34 deliberate mutations and reached all 13 target states.
-The smallest composed configuration exhausted 6,544,512 reachable states
+detected all 35 deliberate mutations (adding <code>DropAmbiguous</code>
+on <code>M2Admission</code>), and reached all 13 target states. The
+smallest composed configuration exhausted 6,544,512 reachable states
 without a depth cutoff.</p>
-<p>The <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/induction.json">combined
-model</a> preserves a stronger property: at <strong>every</strong>
-disconnect-driven switch, the incoming host is the nominated member that
-accepted; the old policy cannot authorize the next switch. This holds
-for any finite bound on admission ranks and connection replacements, not
-just for the rooms enumerated above. Separate <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/guards.json">source
-checks</a> establish how the released code orders candidates, and <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/boundaries.json">publication
-checks</a> distinguish storage completion from a promised write. None
-proves the cryptography or the entire program.</p>
+<p>Eight <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/induction.json">inductive
+proof modules</a> (809 obligations, TLAPM <code>3d9a552</code>, native
+Z3 4.13.3, fresh fingerprints) extend unbounded safety to cross-host
+replay (<code>ResumeAcrossSuccessionProof</code>, 188 obligations),
+host/guest reconnect races (<code>ReconnectRaceProof</code>, 48
+obligations), and durable admission ambiguity
+(<code>M2AdmissionProof</code>, 54 obligations): at
+<strong>every</strong> disconnect-driven switch, the incoming host is
+the nominated member that accepted, and the old policy cannot authorize
+the next switch. This holds for any finite bound on admission ranks and
+connection replacements, not just for the rooms enumerated above.
+Separate <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/guards.json">source
+checks</a> verify 28 shipped TypeScript decision expressions (56
+non-vacuity witnesses plus the ordered first-eligible scan), and <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/boundaries.json">publication
+checks</a> verify 36 storage-before-effect obligations across the
+Worker, participant controller, engine, and browser store (rejecting 10
+in-memory negative controls), reproducing byte-for-byte identically on
+macOS arm64 and GitHub Actions Linux. None proves the cryptography or
+the entire program.</p>
+<p>An in-process real-OpenMLS chaos harness (<a
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/test/participant-chaos.test.ts"><code>test/participant-chaos.test.ts</code></a>,
+8 scenarios, 768 assertions) drives the shipped WASM
+<code>SecureRoomEngine</code> and <code>SecureRoomController</code>
+against the conformance-wrapped relay under storage CAS faults, wire
+drops, mid-admission disconnects, consecutive transfers, and stale
+replay boundaries. Unlike the abstract TLA+ models, this executable
+harness uncovered seven real implementation defects — mid-admission
+joiner disconnects closing the host, terminal closure on a superseded
+<code>backlog-end</code>, a premature mutation guard on
+expired-admission cleanup, a zombie-removal rollback validation
+deadlock, disconnected pending joiners reported as activated in
+<code>room-state-snapshot</code>, live non-self
+<code>member-lifecycle</code> crashes during backlog replay, and
+incomplete post-proof reconnect barrier/rollback cleanup — all fixed and
+regression-tested at <a
+href="https://github.com/slee1996/pillowfort/tree/299cccf686e97ae0152df2c505a3fbf24457d758"><code>299cccf6</code></a>.</p>
 <p>In <a
 href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/participants.json">one
 encrypted room</a>, three different guests chose to take the role in
@@ -680,16 +742,19 @@ receipt. Both remaining participants observed retirement. This checks
 that the mechanisms work together on one schedule, not all
 schedules.</p>
 <p>In a <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/evidence/qualification-r15/qualification.json">four-device
-recovery test</a>, an enrolled guest stayed offline while two other
-guests accepted the host role in turn. The relay’s Worker restarted
-between transfers. With its local keys and storage intact, the guest
-rejoined without a new admission, verified both signed acceptances, and
-recovered the final roster. It received encrypted chat, but its draft
-stayed local until the matching replay acknowledgment arrived. One
-explicit retry then delivered one copy to the new host. The macOS and
-Linux runs establish this outcome for the tested sequence, not
-exactly-once delivery after arbitrary failures.</p>
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/qualification.json">four-device
+recovery test</a> (originally paired across macOS and Linux in edition
+15 and repeated on Linux CI at <a
+href="https://github.com/slee1996/pillowfort/actions/runs/49043734756"><code>299cccf6</code></a>),
+an enrolled guest stayed offline while two other guests accepted the
+host role in turn. The relay’s Worker restarted between transfers. With
+its local keys and storage intact, the guest rejoined without a new
+admission, verified both signed acceptances, and recovered the final
+roster. It received encrypted chat, but its draft stayed local until the
+matching replay acknowledgment arrived. One explicit retry then
+delivered one copy to the new host. The macOS and Linux runs establish
+this outcome for the tested sequence, not exactly-once delivery after
+arbitrary failures.</p>
 <p>An <a
 href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r13/paper/evidence/qualification-r13/participants.json">interrupted
 departure</a> tested whether a visible choice could actually be
@@ -903,40 +968,40 @@ href="https://www.rfc-editor.org/rfc/rfc9420.html">rfc-editor.org/rfc/rfc9420</a
 href="https://www.rfc-editor.org/rfc/rfc9750.html">rfc-editor.org/rfc/rfc9750</a>.</li>
 <li>Pillowfort. <em>Secure Room Protocol v4</em>. Wire contract for the
 measured implementation. <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/docs/SECURE_ROOM_PROTOCOL_V4.md">Source</a>.</li>
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/docs/SECURE_ROOM_PROTOCOL_V4.md">Source</a>.</li>
 <li>Pillowfort. <em>Application Event Encoding and Signatures</em>. <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/src/applicationEventsV4.ts">Pinned
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/applicationEventsV4.ts">Pinned
 source</a>.</li>
 <li>Pillowfort. <em>Relay State and Transitions</em>. <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/src/secureRelayV4.ts">Pinned
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/secureRelayV4.ts">Pinned
 source</a>.</li>
 <li>Pillowfort. <em>Secure Room Engine</em>. Persistence, rejection, and
 recovery. <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/src/participant/secureRoomEngine.ts">Pinned
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/participant/secureRoomEngine.ts">Pinned
 source</a>.</li>
 <li>Pillowfort. <em>Participant Controller</em>. Admission and host
 succession. <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/src/participant/secureRoomController.ts">Pinned
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/participant/secureRoomController.ts">Pinned
 source</a>.</li>
 <li>Pillowfort. <em>Agent Security and Custody</em>. <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/docs/agents/security.md">Pinned
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/docs/agents/security.md">Pinned
 source</a>.</li>
 <li>Model Context Protocol. <em>Subscriptions</em>, protocol revision
 2026-07-28. <a
 href="https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions.md">Specification</a>.</li>
 <li>Model Context Protocol. <em>Tasks Extension</em>. <a
 href="https://modelcontextprotocol.io/extensions/tasks/overview.md">Overview</a>.</li>
-<li>Pillowfort. <em>Protocol v4-CS1.</em> <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/Protocol-Technical-Appendix.pdf">Wire
+<li>Pillowfort. <em>Protocol v4-CS1 (Edition 16).</em> <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Technical-Appendix.pdf">Wire
 contract</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/Formal-State-Machine-Analysis.pdf">state
+href="https://github.com/slee1996/pillowfort/blob/main/paper/Formal-State-Machine-Analysis.pdf">state
 machines</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/Protocol-Verification-Matrix.md">claim
+href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Verification-Matrix.md">claim
 matrix</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/evidence/qualification-r15/qualification.json">verification
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/qualification.json">verification
 records</a>, <a
-href="https://github.com/slee1996/pillowfort/releases/download/protocol-v4-cs1-evidence-2026-11-24-r15/Pillowfort-Protocol-v4-CS1-R15.zip">replication
-archive</a>.</li>
+href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Verification-Hardening-Report.html">hardening
+report</a>.</li>
 <li>Matrix. <em>Megolm Group Ratchet</em>, specification v1.19. <a
 href="https://spec.matrix.org/v1.19/olm-megolm/megolm/">Specification</a>.</li>
 <li>Signal. <em>The Signal Private Group System</em>. <a

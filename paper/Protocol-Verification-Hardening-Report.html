@@ -391,19 +391,19 @@
       </p>
       <div class="meta-grid">
         <div class="meta-item">
-          <strong>Release Line (main)</strong>
-          <code>47d5e17</code> · <code>820f10b</code><br />
-          + post-proof &amp; CI hardening
+          <strong>Release Commits (main)</strong>
+          <code>aa82ad1</code> (protocol &amp; CI)<br />
+          <code>299cccf</code> (RustSec &amp; WASM)
         </div>
         <div class="meta-item">
           <strong>Production App Worker</strong>
           <code>pillowfort.xyz</code><br />
-          Version <code>659fdad7-f4d7-4863-b12c-3fe928f57e05</code>
+          Version <code>ebc65326-643e-464a-8e1b-f93bddf2d40a</code>
         </div>
         <div class="meta-item">
           <strong>Production Hosted MCP</strong>
           <code>mcp.pillowfort.xyz</code><br />
-          Version <code>97c19d5f-17f3-4443-9505-d92eec275bf7</code>
+          Version <code>ad315e08-3cbe-4ca1-a79c-f9c7dfca6cc6</code>
         </div>
         <div class="meta-item">
           <strong>Report Date &amp; Toolchain</strong>
@@ -441,7 +441,7 @@
       </div>
       <div class="card">
         <div class="label">Fuzz &amp; OpenMLS Chaos</div>
-        <div class="metric">137,232</div>
+        <div class="metric">137,235</div>
         <div class="delta">assertions across 20 rooms &amp; 8 chaos runs</div>
       </div>
       <div class="card bug">
@@ -570,7 +570,7 @@
         <tr>
           <td>Real-OpenMLS client chaos</td>
           <td>None (scripted browser tests only)</td>
-          <td><strong>8 chaos scenarios (765 assertions)</strong></td>
+          <td><strong>8 chaos scenarios (768 assertions)</strong></td>
           <td>In-process real OpenMLS WASM + <code>SecureRoomEngine</code> + <code>SecureRoomController</code> + CAS fault injection</td>
         </tr>
         <tr>
@@ -699,52 +699,52 @@
       <tbody>
         <tr>
           <td><code>M1-commit-grant-binding</code> &amp; <code>-expiry</code></td>
-          <td><code>src/secureRelayV4.ts:3589, 3591</code></td>
+          <td><code>src/secureRelayV4.ts:3595, 3597</code></td>
           <td>Commit requires live grant bound to exact actor device, connection ID, grant equality, and <code>now &lt; expiresAt</code></td>
         </tr>
         <tr>
           <td><code>M1-bootstrap-grant-binding</code> &amp; <code>-expiry</code></td>
-          <td><code>src/secureRelayV4.ts:3698, 3700</code></td>
+          <td><code>src/secureRelayV4.ts:3704, 3706</code></td>
           <td>Bootstrap enforces identical grant device/connection/value binding and strict expiry check</td>
         </tr>
         <tr>
           <td><code>M1-application-grant-binding</code> &amp; <code>-expiry</code></td>
-          <td><code>src/secureRelayV4.ts:3781, 3783</code></td>
+          <td><code>src/secureRelayV4.ts:3787, 3789</code></td>
           <td>Application &amp; transfer-accept enforce exact grant binding and strict expiry check</td>
         </tr>
         <tr>
           <td><code>M2-join-proof-binding</code> &amp; <code>-expiry</code></td>
-          <td><code>src/secureRelayV4.ts:3754, 3761</code></td>
+          <td><code>src/secureRelayV4.ts:3760, 3767</code></td>
           <td>Join-proof requires <code>awaiting-proof</code> phase, matching admission/welcome IDs, no prior proof, matching proofGrant connection/equality/logicalOrder, and <code>now &lt; expiresAt</code></td>
         </tr>
         <tr>
           <td><code>M1-commit-preview-readiness</code></td>
-          <td><code>src/secureRelayV4.ts:3620</code></td>
+          <td><code>src/secureRelayV4.ts:3626</code></td>
           <td>Non-host commit preview requires connected host with drained backlog (<code>backlog.length === 0</code>)</td>
         </tr>
         <tr>
           <td><code>M1-application-preview-readiness</code></td>
-          <td><code>src/secureRelayV4.ts:3802</code></td>
+          <td><code>src/secureRelayV4.ts:3808</code></td>
           <td>Non-host ordinary application preview requires connected host with drained backlog (bypassed only for host or automatic succession)</td>
         </tr>
         <tr>
           <td><code>M4-host-transfer-authorization</code></td>
-          <td><code>src/secureRelayV4.ts:3806</code></td>
+          <td><code>src/secureRelayV4.ts:3812</code></td>
           <td><code>host-transfer-accept</code> rejects host self-transfer, missing/mismatched authorization, wrong target/host, or expired transfer</td>
         </tr>
         <tr>
           <td><code>M4-succession-sidecar-binding</code></td>
-          <td><code>src/secureRelayV4.ts:3829</code></td>
+          <td><code>src/secureRelayV4.ts:3835</code></td>
           <td>Signed <code>host-succession</code> sidecar requires automatic succession mode and exact <code>policyEventId</code> + <code>authorizationId</code> match</td>
         </tr>
         <tr>
           <td><code>M3-relay-resume-phase</code></td>
-          <td><code>src/secureRelayV4.ts:3978</code></td>
+          <td><code>src/secureRelayV4.ts:3984</code></td>
           <td><code>resume-complete</code> accepted only when member is <code>pending</code> in <code>replaying-backlog</code> phase</td>
         </tr>
         <tr>
           <td><code>M3-relay-resume-terminator</code></td>
-          <td><code>src/secureRelayV4.ts:3986</code></td>
+          <td><code>src/secureRelayV4.ts:3992</code></td>
           <td><code>resume-complete</code> requires wire <code>lastMessageId</code> to equal current backlog tail (or <code>resumeRequestId</code> if empty)</td>
         </tr>
       </tbody>
@@ -910,7 +910,7 @@
 
     <h3>5.2 Real-OpenMLS Client Engine + Controller Chaos Harness (<code>test/participant-chaos.test.ts</code>)</h3>
     <p>
-      Instantiates real OpenMLS WASM sessions, <code>SecureRoomEngine</code>, <code>SecureRoomController</code>, a fault-injecting + revision-monotonicity-auditing <code>ChaosCryptoStateStore</code>, and an in-process virtual WebSocket relay backed by <code>verification/relay-conformance.ts</code> (additionally asserting zero early application sends or ordinary ACKs during backlog replay). Eight end-to-end scenarios pass (<strong>765 assertions in ~12s</strong>):
+      Instantiates real OpenMLS WASM sessions, <code>SecureRoomEngine</code>, <code>SecureRoomController</code>, a fault-injecting + revision-monotonicity-auditing <code>ChaosCryptoStateStore</code>, and an in-process virtual WebSocket relay backed by <code>verification/relay-conformance.ts</code> (additionally asserting zero early application sends or ordinary ACKs during backlog replay). Eight end-to-end scenarios pass (<strong>768 assertions in ~12s</strong>):
     </p>
     <ol>
       <li><strong>Storage CAS &amp; transient fault isolation</strong>: Injected storage errors and revision conflicts block outbound sends before publication; remaining peers continue encrypted chat after grant expiry.</li>
@@ -925,7 +925,7 @@
 
     <h2 id="release">6. Production Release, Telemetry &amp; Gate Results</h2>
     <p>
-      All protocol hardening work was merged alongside Edition 15 paper updates (PR #35, <code>e7e39c1</code>), production telemetry health probes (<code>/.well-known/telemetry-health</code> with strict OTLP ACK/partial-rejection validation), observability alerting/blackbox prober configs, and the SEO public-asset regression test, then pushed to <code>origin/main</code> (<code>820f10b</code>) and deployed to Cloudflare Workers.
+      All protocol hardening work was merged alongside Edition 15 paper updates (PR #35, <code>e7e39c1</code>), production telemetry health probes (<code>/.well-known/telemetry-health</code> with strict OTLP ACK/partial-rejection validation), observability alerting/blackbox prober configs, post-proof admission hardening &amp; CI fixes (<code>aa82ad1</code>), and the OpenMLS RustSec remediation &amp; rebuilt WASM artifacts (<code>299cccf</code>), passing 100% green across GitHub Actions (<code>Protocol induction</code> run <code>49042109062</code> and all 4 jobs of <code>Release check</code> run <code>49043734756</code>) before production redeployment to Cloudflare Workers.
     </p>
 
     <table>
@@ -982,16 +982,22 @@
           <td>68/68 TLC profiles; 8/8 TLAPS proof modules (809 obligations under Z3 4.13.3)</td>
         </tr>
         <tr>
+          <td>GitHub Actions CI (Linux)</td>
+          <td><code>Protocol induction</code> (<code>49042109062</code>) &amp; <code>Release check</code> (<code>49043734756</code>)</td>
+          <td><span class="badge pass">Pass</span></td>
+          <td>All 5 CI jobs green (<code>proofs</code>, <code>check</code>, <code>protocol-models</code>, <code>hosted-mcp</code>, <code>dependency-audit</code>); SHA-256 identical formal artifacts across macOS &amp; Linux</td>
+        </tr>
+        <tr>
           <td>Live app telemetry health</td>
           <td><code>GET https://pillowfort.xyz/.well-known/telemetry-health</code></td>
           <td><span class="badge pass">200 OK</span></td>
-          <td><code>ok</code> · <code>cache-control: no-store</code> · Version <code>659fdad7-f4d7-4863-b12c-3fe928f57e05</code></td>
+          <td><code>ok</code> · <code>cache-control: no-store</code> · Version <code>ebc65326-643e-464a-8e1b-f93bddf2d40a</code></td>
         </tr>
         <tr>
           <td>Live MCP telemetry &amp; health</td>
           <td><code>GET https://mcp.pillowfort.xyz/.well-known/telemetry-health</code> &amp; <code>/health</code></td>
           <td><span class="badge pass">200 OK</span></td>
-          <td><code>ok</code> · <code>version: 2.1.1</code> · Version <code>97c19d5f-17f3-4443-9505-d92eec275bf7</code></td>
+          <td><code>ok</code> · <code>version: 2.1.1</code> · Version <code>ad315e08-3cbe-4ca1-a79c-f9c7dfca6cc6</code></td>
         </tr>
         <tr>
           <td>Live marketing probe &amp; HTTPS redirect</td>

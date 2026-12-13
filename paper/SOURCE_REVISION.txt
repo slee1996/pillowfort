@@ -1,3 +1,20 @@
+Evidence edition 16; protocol v4; profile pf-v4-cs1.
+Runtime, OpenMLS WASM RustSec remediation, and deployed Workers: 299cccf686e97ae0152df2c505a3fbf24457d758
+https://github.com/slee1996/pillowfort/tree/299cccf686e97ae0152df2c505a3fbf24457d758
+Inductive proof suite, Z3 source guards, AST publication boundaries, and chaos/relay hardening: aa82ad11c43e4c3c81912402d27d767941751177
+https://github.com/slee1996/pillowfort/tree/aa82ad11c43e4c3c81912402d27d767941751177
+Linux CI verification runs:
+- Protocol induction (8 modules / 809 obligations, 28 Z3 guards, 36 publication boundaries): https://github.com/slee1996/pillowfort/actions/runs/49042109062
+- Release check (68 TLC models, 621 app + 15 hosted-mcp + 6 RFC 9180 tests, 0 npm/RustSec CVEs, 15 Playwright/Workerd fault scenarios): https://github.com/slee1996/pillowfort/actions/runs/49043734756
+Deployed Cloudflare Workers from 299cccf686e97ae0152df2c505a3fbf24457d758:
+- pillowfort (pillowfort.xyz): ebc65326-643e-464a-8e1b-f93bddf2d40a
+- pillowfort-mcp (mcp.pillowfort.xyz): ad315e08-3cbe-4ca1-a79c-f9c7dfca6cc6
+Edition 16 result summary and raw-file digests: evidence/qualification-r16/qualification.json
+Cross-platform SHA-256 identity: induction.json, guards.json, boundaries.json, and all 29 SMT-LIB2 formulas match byte-for-byte between local macOS arm64 and GitHub Actions Ubuntu x86_64.
+Neither machine slept; the 24 detector trials retain their edition-12 provenance and the five-device changing-tenures record retains its edition-14 provenance without relabeling.
+
+Historical edition 15 provenance (unchanged):
+
 Evidence edition 15; protocol v4; profile pf-v4-cs1.
 Runtime and previously deployed Workers: ccc195d8c069eeec5ff7190009837c6b93039deb (unchanged).
 Returning-guest, awake control and dependency-scan method: 02095e0df0c563549dda44f3efa4980aea849e18

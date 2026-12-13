@@ -689,6 +689,8 @@ properties:
   `test/replay-persistence.node.ts` and `test/mls-protocol-v4.test.ts`.
 - WASM secret-residue regressions:
   `test/openmls-wasm-zeroization.test.ts`.
+- Stateful relay conformance fuzzing and real-OpenMLS client chaos testing:
+  `test/relay-conformance-fuzz.test.ts` and `test/participant-chaos.test.ts`.
 
 The security remediation report records the concrete findings, source
 locations, verification coverage, and residual risk decisions.

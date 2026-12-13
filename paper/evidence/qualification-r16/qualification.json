@@ -1,0 +1,125 @@
+{
+  "edition": 16,
+  "protocol": "v4 / pf-v4-cs1",
+  "runtimeSource": "299cccf686e97ae0152df2c505a3fbf24457d758",
+  "verificationSource": "aa82ad11c43e4c3c81912402d27d767941751177",
+  "previousQualification": "https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/evidence/qualification-r15/qualification.json",
+  "change": "Expanded TLAPS induction to 8 modules (809 obligations, TLAPM 3d9a552, Z3 4.13.3), enforced M2Admission durable ambiguous in Safety (+DropAmbiguous mutant -> 68 TLC configs), doubled Z3 AST guards (28) and AST publication boundaries (36 sites, 10 negative controls), added 20-room stateful relay conformance fuzzer and 8-scenario real-OpenMLS client chaos suite (uncovering and fixing 7 real protocol/implementation defects), remediated npm and RustSec advisories (0 vulnerabilities, 0 warnings; curve25519-dalek 5.1.0, serde_json 1.0.157), rebuilt pinned WASM artifacts under Rust 1.94.1 and wasm-bindgen 0.2.120, and redeployed both Cloudflare Workers.",
+  "ciRuns": {
+    "protocolInduction": {
+      "run": "https://github.com/slee1996/pillowfort/actions/runs/49042109062",
+      "job": "https://github.com/slee1996/pillowfort/actions/runs/49042109062/job/150850735262",
+      "headSha": "aa82ad11c43e4c3c81912402d27d767941751177",
+      "conclusion": "success"
+    },
+    "releaseCheck": {
+      "run": "https://github.com/slee1996/pillowfort/actions/runs/49043734756",
+      "headSha": "299cccf686e97ae0152df2c505a3fbf24457d758",
+      "conclusion": "success",
+      "jobs": {
+        "protocol-models": "https://github.com/slee1996/pillowfort/actions/runs/49043734756/job/150855978345",
+        "dependency-audit": "https://github.com/slee1996/pillowfort/actions/runs/49043734756/job/150855978546",
+        "hosted-mcp": "https://github.com/slee1996/pillowfort/actions/runs/49043734756/job/150855978558",
+        "check": "https://github.com/slee1996/pillowfort/actions/runs/49043734756/job/150855978578"
+      }
+    }
+  },
+  "productionDeployment": {
+    "source": "299cccf686e97ae0152df2c505a3fbf24457d758",
+    "deployedAt": "2026-12-13T02:44:18Z",
+    "application": {
+      "worker": "pillowfort",
+      "url": "https://pillowfort.xyz",
+      "versionId": "ebc65326-643e-464a-8e1b-f93bddf2d40a",
+      "telemetryHealth": "200 ok"
+    },
+    "hostedMcp": {
+      "worker": "pillowfort-mcp",
+      "url": "https://mcp.pillowfort.xyz/mcp",
+      "versionId": "ad315e08-3cbe-4ca1-a79c-f9c7dfca6cc6",
+      "telemetryHealth": "200 ok",
+      "health": "200 ok (version 2.1.1)"
+    },
+    "marketing": {
+      "url": "https://about.pillowfort.xyz/.well-known/telemetry-health",
+      "telemetryHealth": "200 ok"
+    }
+  },
+  "gates": {
+    "induction": {
+      "strict": true,
+      "freshFingerprints": true,
+      "modules": 8,
+      "obligations": 809,
+      "proofManager": "3d9a552",
+      "solver": "Native Z3 4.13.3",
+      "crossPlatformSha256Match": true
+    },
+    "finiteModels": {
+      "configurations": 68,
+      "normal": 20,
+      "sensitivity": 35,
+      "reachability": 13,
+      "fullFiniteProductStates": 6544512,
+      "compositionCutoff": null
+    },
+    "sourceDecisions": {
+      "equivalences": 28,
+      "satisfiableDecisionWitnesses": 56,
+      "firstEligibleInduction": true,
+      "productionPublicationObligations": 36,
+      "negativePublicationControls": 10,
+      "crossPlatformSha256Match": true
+    },
+    "relay": {
+      "tests": 74,
+      "accepted": 2179,
+      "rejected": 40,
+      "wireFamilies": 21,
+      "fuzzRooms": 20,
+      "fuzzTransitionsPerRoom": 300,
+      "fuzzAssertions": 136467
+    },
+    "openmlsChaos": {
+      "file": "test/participant-chaos.test.ts",
+      "scenarios": 8,
+      "assertions": 768,
+      "defectsUncoveredAndFixed": 7,
+      "scope": "In-process real OpenMLS WASM engine + controller + conformance-wrapped relay; executable evidence distinct from TLA+/TLAPS proofs."
+    },
+    "runtimeSuites": {
+      "applicationTestsPassed": 621,
+      "hostedMcpTestsPassed": 15,
+      "nativeRfc9180TestsPassed": 6,
+      "npmAuditVulnerabilities": 0
+    },
+    "rustsec": {
+      "tool": "cargo-audit 0.22.2",
+      "cargoLock": "crypto/openmls-wasm/Cargo.lock",
+      "lockfileSha256": "27fe1944d9563c4889b884a3b17f9fdd185f8e3baaa1034bd7a6282e01e50fb2",
+      "advisoryDatabaseCommit": "9af89d8dc6de67777f9d58b78106c8add835ea2b",
+      "lockedPackages": 120,
+      "matchedVulnerabilities": 0,
+      "warnings": 0,
+      "scope": "Scan against RustSec advisory-db commit 9af89d8d (2026-12-11, 1,641 advisories); zero advisory suppressions."
+    }
+  },
+  "preserved": {
+    "detectorStudy": "https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r12/paper/evidence/qualification-r12/premature-succession.json",
+    "compoundFiveDeviceRun": "https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/participants.json",
+    "macOsReturningGuestSupplement": "https://github.com/slee1996/pillowfort/blob/6762a94ff67faafd15338b41128e52a9dd8251e2/paper/evidence/worker-replay-supplement.json",
+    "physicalSleepMeasured": false
+  },
+  "records": {
+    "boundaries.json": "0937238a92f2cedc3739e67b1e6122338dfc5a2b7be353f9291acc011d793ef7",
+    "guards.json": "a39d85ee197370173d2207b317aae9e71add35d633852631134ec52249a1690d",
+    "induction.json": "67639ac3653e4b6701b86c67ee31db92b06504e81eae39b49fc07cad0af0ce1d",
+    "linux-awake-browser.json": "91fea235b864e51c9b5b9132b6de8673edb15f8e6cc4cc9da497fd7624c3418e",
+    "linux-awake-relay.json": "97908c4747dfa6faad1c91fed98345c24e6795d77bcc3af7eeb89c3d7ba9f9fb",
+    "linux-replay-browser.json": "be46603ae6acd5a94785532990894ebab0ea00cb8ee1ad9f42bceab73d827956",
+    "linux-replay-worker.json": "6cdf41c74ed536f6ed9c30ea2f40ee625d5a88824020f13fcef005cbfbb66fcf",
+    "linux-rustsec.json": "7bec21e1d6a369f638ad3775516634eb1020747414257c6b6bfdea3295c2e426",
+    "models.json": "4ea3f6a0cae6c50c60ef03c0b20eaadfdf052d0080e3171ab5ab0b16f57489d1",
+    "relay-conformance.json": "bcc1f99dbd0f6473a567d77aaa269033699a674f080e228b7b70c2ed7da6c13e"
+  }
+}

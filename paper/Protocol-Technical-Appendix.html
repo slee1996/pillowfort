@@ -92,24 +92,27 @@
 id="pillowfort-v4-cs1-wire-contract-and-failure-semantics">Pillowfort
 v4-CS1: Wire Contract and Failure Semantics</h1>
 <div class="subtitle">
-Protocol v4 · Profile CS1 · Evidence edition 15 · 24 November 2026
+Protocol v4 · Profile CS1 · Evidence edition 16 · 12 December 2026
 </div>
 <p>This appendix specifies the consent-based succession profile of
 protocol v4. It separates required wire checks, endpoint persistence,
-relay decisions, and recovery outcomes. The evidence bundle contains the
-exact source, executable M1–M4 models, configurations, counterexamples
-for deliberately weakened models, implementation tests, and browser
-measurements. Separate inductive proofs cover the four abstract safety
+relay decisions, and recovery outcomes. The verification records contain
+the exact source references, executable M1–M4 models, configurations,
+counterexamples for deliberately weakened models, implementation tests,
+stateful relay fuzzing, real-OpenMLS client chaos tests, and browser
+measurements. Eight inductive proof modules cover the abstract safety
 machines, not all implementation behavior or the cryptography.</p>
 <p><strong>Implementation:</strong> <a
-href="https://github.com/slee1996/pillowfort/tree/ccc195d8c069eeec5ff7190009837c6b93039deb"><code>ccc195d8</code></a>.
+href="https://github.com/slee1996/pillowfort/tree/299cccf686e97ae0152df2c505a3fbf24457d758"><code>299cccf6</code></a>.
 The <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/Protocol-Verification-Matrix.md">claim-to-test
+href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Verification-Matrix.md">claim-to-test
 matrix</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/Formal-State-Machine-Analysis.pdf">state-machine
-analysis</a> and <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/evidence/qualification-r15/qualification.json">verification
-records</a> identify tested contracts and exclusions. Historical
+href="https://github.com/slee1996/pillowfort/blob/main/paper/Formal-State-Machine-Analysis.pdf">state-machine
+analysis</a>, <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/qualification.json">verification
+records</a> and <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Verification-Hardening-Report.html">hardening
+report</a> identify tested contracts and exclusions. Historical
 experiments retain their own revisions.</p>
 <h2 id="a.-profile-and-interoperability">A. Profile and
 interoperability</h2>
@@ -422,14 +425,31 @@ signature</td>
 </tr>
 <tr>
 <td>Activation</td>
-<td>Current host verifies exact proof and signing key</td>
-<td>Active membership; complete admission barrier</td>
+<td>Current host verifies exact proof and signing key
+(<code>pending</code> or post-proof <code>disconnected</code>
+admission)</td>
+<td>Active membership (or <code>disconnected</code> with
+<code>resumeStatus="active"</code> and buffered
+<code>application-result: accepted</code>); complete admission
+barrier</td>
+</tr>
+<tr>
+<td>Transient joiner disconnect</td>
+<td>Joiner socket drops after <code>join</code>, <code>Add</code>,
+<code>Welcome</code>, or <code>join-proof</code></td>
+<td>Retain <code>activeAdmissionBarrier</code> and report unactivated
+member as <code>pending</code> in peer <code>room-state-snapshot</code>;
+queue offline <code>Welcome</code>/<code>bootstrap</code>; mint deferred
+<code>proofGrant</code> on idempotent <code>join</code> reconnect, or
+reconcile post-proof activation via device-proof
+<code>resume</code></td>
 </tr>
 <tr>
 <td>Expiry/cancellation</td>
 <td>Exact pending request at any phase</td>
 <td>Never activate; post-Add cancellation schedules exact historical MLS
-removal</td>
+removal (and rollback validation strips the expired unbootstrapped
+admission entry when persisting <code>Remove</code>)</td>
 </tr>
 <tr>
 <td>Authentication transmission/reload</td>
@@ -511,13 +531,26 @@ empty replay</td>
 <td><code>resume-complete</code></td>
 <td>All preceding replay work persisted; exact terminator</td>
 <td>Atomically activate and clear replay backlog, then emit completion
-ACK</td>
+ACK; if concurrent traffic advanced the backlog after
+<code>backlog-end</code>, reject with <code>invalid-reference</code> so
+the participant clears the stale request and reconnects for a fresh
+boundary</td>
+</tr>
+<tr>
+<td>Live non-self <code>member-lifecycle</code> during replay</td>
+<td><code>replayingBacklog === true</code> and
+<code>deviceId !== engine.deviceId</code></td>
+<td>Ignored during replay (self-retirement remains immediate); causal
+backlog replay and <code>room-state-snapshot</code> reconcile peer
+membership authoritatively</td>
 </tr>
 <tr>
 <td>Active lifecycle repeated for an already admitted member</td>
 <td>Verify roster/profile; with no matching admission barrier this is a
 no-op, including while an application is pending</td>
-<td>This signal does not acknowledge or replace that application</td>
+<td>This signal does not acknowledge or replace that application;
+accepted <code>join-proof</code> also clears the joiner’s own admission
+barrier and retained join entry</td>
 </tr>
 <tr>
 <td>Socket replaced before its completion ACK</td>
@@ -1039,8 +1072,10 @@ fingerprint and cancellation tests</td>
 </tr>
 <tr>
 <td>M2.1–M2.5</td>
-<td>M2 model; every partial-admission phase expiry/cancel regression;
-ambiguous-auth browser engine tests</td>
+<td>M2 model (enforcing durable <code>ambiguous</code> in
+<code>Safety</code> + <code>DropAmbiguous</code> mutant); every
+partial-admission phase expiry/cancel regression; mid-admission
+disconnect regressions; ambiguous-auth browser engine tests</td>
 <td>Signatures abstracted; bootstrap redaction checked concretely, not
 proved</td>
 </tr>
@@ -1084,26 +1119,73 @@ one previously untried rank; changing connectivity can affect the next
 offer, but cannot make an attempted rank fresh under the same
 policy.</p>
 <p>The <a
-href="https://github.com/slee1996/pillowfort/blob/3e7acb452eae3d1936f8beba624486ac82652c71/verification/README.md">coordination
-analysis</a> checks arbitrary finite rank and socket bounds. The <a
-href="https://github.com/slee1996/pillowfort/blob/3e7acb452eae3d1936f8beba624486ac82652c71/scripts/check-protocol-boundaries.mjs">publication-path
-check</a> examines a separate obligation: which concrete success effects
-are allowed after a failed or unfinished write. A browser database
-request can succeed before its transaction commits. Authority and
-durable retirement claims rely on the latter. These source checks do not
-assume that observing a frame proves its peer has committed
-anything.</p>
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/verification/README.md">coordination
+analysis</a> checks eight TLAPS inductive modules (809 obligations under
+TLAPM <code>3d9a552</code> and native Z3 4.13.3, covering M1–M4,
+<code>RepeatedResume</code>, <code>ResumeAcrossSuccession</code>,
+<code>ReconnectRace</code>, and <code>Coordination</code>) across
+arbitrary finite rank and socket bounds. The <a
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/scripts/check-protocol-guards.mjs">source
+guard check</a> verifies 28 shipped scalar predicates (56 non-vacuity
+witnesses) plus the ordered first-eligible scan. The <a
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/scripts/check-protocol-boundaries.mjs">publication-path
+check</a> verifies 36 concrete commit/receipt obligations across
+<code>src/room.ts</code>,
+<code>src/participant/secureRoomController.ts</code>,
+<code>src/participant/secureRoomEngine.ts</code>, and
+<code>src/participant/cryptoStateStore.ts</code>, rejecting 10 in-memory
+negative controls. A browser database request can succeed before its
+transaction commits; authority and durable retirement claims rely on the
+latter. These source checks do not assume that observing a frame proves
+its peer has committed anything.</p>
 <h2 id="h.-reproduction-and-measurement-interpretation">H. Reproduction
 and measurement interpretation</h2>
-<h3 id="h.0-current-release-qualification">H.0 Current release
-qualification</h3>
-<p><strong>Returning guest.</strong> The <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/evidence/qualification-r15/qualification.json">paired
-verification record</a> links the <a
+<h3 id="h.0-current-release-qualification-edition-16">H.0 Current
+release qualification (edition 16)</h3>
+<p><strong>Edition 16 verification &amp; runtime
+(<code>299cccf6</code>).</strong> The <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/qualification.json">edition
+16 verification record</a> links the cross-platform Linux CI runs (<a
+href="https://github.com/slee1996/pillowfort/actions/runs/49042109062"><code>Protocol induction</code>
+<code>49042109062</code></a> at <code>aa82ad11</code> and <a
+href="https://github.com/slee1996/pillowfort/actions/runs/49043734756"><code>Release check</code>
+<code>49043734756</code></a> at <code>299cccf6</code>) with fresh local
+macOS arm64 verification. Across both platforms,
+<code>induction.json</code>, <code>guards.json</code>,
+<code>boundaries.json</code>, and all 29 SMT-LIB2 formulas match
+byte-for-byte by SHA-256. The production Workers deployed from
+<code>299cccf6</code> are <code>pillowfort</code>
+(<code>ebc65326-643e-464a-8e1b-f93bddf2d40a</code>) and
+<code>pillowfort-mcp</code>
+(<code>ad315e08-3cbe-4ca1-a79c-f9c7dfca6cc6</code>), with live
+<code>200 ok</code> on <code>/.well-known/telemetry-health</code>.</p>
+<p><strong>Stateful relay fuzzer and real-OpenMLS client chaos.</strong>
+Two deterministic suites run inside <code>npm run check</code>
+(<code>scripts/run-security-tests.mjs</code>):
+<code>test/relay-conformance-fuzz.test.ts</code> drives 20 seeded
+adversarial rooms of 300 transitions each through
+<code>verification/relay-conformance.ts</code> with real Ed25519 keys
+(136,467 assertions), and <code>test/participant-chaos.test.ts</code>
+drives the shipped OpenMLS WASM <code>SecureRoomEngine</code> and
+<code>SecureRoomController</code> through 8 end-to-end fault scenarios
+(768 assertions) covering storage CAS faults, dropped sender results and
+ACKs, double consecutive host succession with mid-replay socket cuts,
+abandoned post-Add zombie removal, superseded <code>backlog-end</code>
+recovery, and mid-admission joiner disconnects before and after
+<code>join-proof</code>. Those chaos tests uncovered seven real
+implementation defects (recorded in
+<code>Protocol-Verification-Matrix.md</code> and
+<code>Protocol-Verification-Hardening-Report.html</code>), all fixed and
+regression-tested at <code>299cccf6</code>.</p>
+<p><strong>Returning guest &amp; awake control.</strong> Re-verified on
+Linux CI (<a
+href="https://github.com/slee1996/pillowfort/actions/runs/49043734756"><code>49043734756</code></a>)
+against the rebuilt <code>299cccf6</code> runtime alongside the original
+edition 15 <a
 href="https://github.com/slee1996/pillowfort/blob/6762a94ff67faafd15338b41128e52a9dd8251e2/paper/evidence/worker-replay-supplement.json">macOS
-observations</a> and the <a
-href="https://github.com/slee1996/pillowfort/actions/runs/45293539952">Linux
-release run</a>. Each run used four enrolled devices and a private
+observations</a> and <a
+href="https://github.com/slee1996/pillowfort/actions/runs/45293539952">edition
+15 Linux run</a>. Each run used four enrolled devices and a private
 relay. The first successor committed its own policy before the Worker
 was evicted. A new Worker instance recovered that policy; both instances
 recorded the same guest as disconnected at their respective transfers.
@@ -1111,58 +1193,69 @@ On return, the guest matched each replayed acceptance to the original
 event, signer, policy, and authorization. With its current
 acknowledgment withheld, it received chat, retained its draft, and
 emitted no ordinary message. A single explicit retry after release
-reached the new host once.</p>
-<p>To reproduce these checks, use <a
-href="https://github.com/slee1996/pillowfort/tree/02095e0df0c563549dda44f3efa4980aea849e18">verification
-source <code>02095e0d</code></a>, install the locked dependencies and
-Playwright Chromium, and build the production client. Set
-<code>OUT</code> to a fresh output directory. Both room experiments run
-on loopback.</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">node</span> scripts/protocol-workerd-evidence.mjs offline-two-transfers <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/replay&quot;</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">node</span> scripts/protocol-workerd-evidence.mjs sleep-awake-control <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/awake&quot;</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-B</span> test/physical-sleep-observations.py</span></code></pre></div>
-<p><strong>Awake control.</strong> On each platform, an independent
-guest displayed all ten newly sent messages; neither run produced a
-succession offer. No machine slept. The control checks the observers,
-not wake latency or the frequency of unnecessary offers. The <a
-href="https://github.com/slee1996/pillowfort/blob/02095e0df0c563549dda44f3efa4980aea849e18/verification/README.md#separating-physical-sleep-from-browser-suspension">hardware
-procedure</a> requires a recorded operating-system sleep and full wake
-for a physical result.</p>
-<p><strong>Dependency scan.</strong> On both platforms,
-<code>cargo-audit</code> 0.22.2 matched no known vulnerabilities among
-the 119 packages in <code>crypto/openmls-wasm/Cargo.lock</code> against
-<a
-href="https://github.com/RustSec/advisory-db/commit/52384ab5581a4487b62c549eef95cf7ba7e8bad5">RustSec
-database <code>52384ab5</code></a>. To repeat the scan against the
-current database, run
-<code>cargo audit --file crypto/openmls-wasm/Cargo.lock --json</code>. A
-later database can change the result. This checks published dependency
-advisories, not the protocol or its cryptographic implementation.</p>
-<p>The earlier <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/qualification.json">model
-and runtime qualification</a> pins the released runtime
-<code>ccc195d8</code> and <a
-href="https://github.com/slee1996/pillowfort/tree/3e7acb452eae3d1936f8beba624486ac82652c71">verification
-source <code>3e7acb45</code></a>. Use that checkout for the following
-commands; the runtime inputs are unchanged. The <a
+reached the new host once. In the awake control on Linux
+(<code>299cccf6</code>), all 11 sampled messages were displayed with
+zero succession offers; no machine slept.</p>
+<p><strong>Dependency and RustSec remediation.</strong> Locked npm
+dependencies report <code>0 vulnerabilities</code> under
+<code>npm audit --package-lock-only --audit-level=moderate</code> across
+root, <code>client/</code>, and <code>hosted-mcp/</code>
+(<code>wrangler</code> 4.173.1). On both macOS and Linux CI
+(<code>49043734756</code>), <code>cargo-audit</code> 0.22.2 matched
+<strong>0 vulnerabilities and 0 warnings</strong> among the 120 locked
+packages in <code>crypto/openmls-wasm/Cargo.lock</code> against <a
+href="https://github.com/RustSec/advisory-db/commit/9af89d8dc6de67777f9d58b78106c8add835ea2b">RustSec
+database <code>9af89d8d</code></a> (2026-12-11, 1,641 advisories), after
+upgrading <code>serde_json</code> to <code>1.0.157</code>
+(<code>RUSTSEC-2026-0649</code>, <code>-0650</code>,
+<code>-0659</code>), refreshing yanked <code>serde</code>
+(<code>1.0.230</code>) and <code>pin-project-lite</code>
+(<code>0.2.19</code>), upgrading the three suite-1 vendor crates to
+<code>ed25519-dalek</code> 3.0.0 and <code>x25519-dalek</code> 3.0.0
+(<code>curve25519-dalek</code> 5.1.0 for <code>RUSTSEC-2026-0620</code>)
+with zero advisory suppressions, rebuilding the pinned browser WASM
+artifact under Rust 1.94.1 and <code>wasm-bindgen</code> 0.2.120, and
+verifying all 6 RFC 9180 / suite-1 native provider tests. A later
+advisory database can change future scan results; dependency audits do
+not prove the protocol or cryptographic implementation.</p>
+<p>To reproduce edition 16 from <a
+href="https://github.com/slee1996/pillowfort/tree/299cccf686e97ae0152df2c505a3fbf24457d758"><code>299cccf6</code></a>,
+install the locked dependencies in root, <code>client</code>, and
+<code>hosted-mcp</code> plus Playwright Chromium, set <code>OUT</code>
+to a fresh output directory, and run:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="va">PILLOWFORT_RELAY_CONFORMANCE_REPORT</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/relay-conformance.json&quot;</span> <span class="ex">npm</span> run check</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">npm</span> <span class="at">--prefix</span> hosted-mcp run check</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="ex">npm</span> audit <span class="at">--package-lock-only</span> <span class="at">--audit-level</span><span class="op">=</span>moderate</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="ex">npm</span> <span class="at">--prefix</span> client audit <span class="at">--package-lock-only</span> <span class="at">--audit-level</span><span class="op">=</span>moderate</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="ex">npm</span> <span class="at">--prefix</span> hosted-mcp audit <span class="at">--package-lock-only</span> <span class="at">--audit-level</span><span class="op">=</span>moderate</span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> +1.94.1 test <span class="at">--locked</span> <span class="at">--manifest-path</span> crypto/openmls-wasm/Cargo.toml <span class="at">--test</span> hpke_suite1</span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> audit <span class="at">--file</span> crypto/openmls-wasm/Cargo.lock <span class="at">--json</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-protocol-models.py <span class="at">--jar</span> /path/to/tla2tools.jar <span class="at">--output</span> <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/models&quot;</span></span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-protocol-proofs.py <span class="at">--tlapm</span> /path/to/tlapm <span class="at">--output</span> <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/induction&quot;</span></span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a><span class="ex">node</span> scripts/check-protocol-guards.mjs <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/guards&quot;</span> /path/to/z3</span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a><span class="ex">node</span> scripts/check-protocol-boundaries.mjs <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/boundaries&quot;</span></span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a><span class="ex">node</span> scripts/protocol-workerd-evidence.mjs offline-two-transfers <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/replay&quot;</span></span>
+<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a><span class="ex">node</span> scripts/protocol-workerd-evidence.mjs sleep-awake-control <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/awake&quot;</span></span>
+<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-B</span> test/physical-sleep-observations.py</span></code></pre></div>
+<p>The <a
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/verification/README.md#separating-physical-sleep-from-browser-suspension">hardware
+procedure</a> still requires a recorded operating-system sleep and full
+wake for a physical result. The earlier <a
+href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/qualification.json">edition
+14 model and runtime qualification</a> (<code>ccc195d8</code> /
+<code>3e7acb45</code>), <a
+href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/evidence/qualification-r15/qualification.json">edition
+15 cross-platform record</a> (<code>02095e0d</code>), and <a
 href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r12/paper/evidence/qualification-r12/premature-succession.json">paired
-detector trials</a> retain their original measurements and revisions.
-Install locked dependencies in the root, <code>client</code> and
-<code>hosted-mcp</code>, install the matching Playwright Chromium, then
-run <code>npm run check</code>,
-<code>npm --prefix hosted-mcp run check</code> and
-<code>NODE_ENV=production npm run build</code>. Use a fresh output
-directory. All interventions below are private and loopback-only:</p>
+detector trials</a> retain their original measurements and revisions
+without relabeling. Additional private loopback browser/workerd
+scenarios (run in CI <code>Release check</code>):</p>
 <div class="sourceCode" id="cb9"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> cut <span class="kw">in</span> silent-host-loss silent-host-uplink silent-host-downlink probe-restart idle-retirement idle-retirement-prefix terminal-storage<span class="kw">;</span> <span class="cf">do</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>  <span class="ex">node</span> scripts/protocol-workerd-evidence.mjs <span class="st">&quot;</span><span class="va">$cut</span><span class="st">&quot;</span> <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/</span><span class="va">$cut</span><span class="st">&quot;</span> <span class="kw">||</span> <span class="bu">exit</span> 1</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="cf">done</span></span>
 <span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> scenario <span class="kw">in</span> second-resume succession-during-leave changing-tenures peer-storage full-room lost-guest-keys<span class="kw">;</span> <span class="cf">do</span></span>
 <span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>  <span class="ex">bun</span> scripts/protocol-browser-evidence.ts <span class="at">--mode</span> faults <span class="at">--fault</span> <span class="st">&quot;</span><span class="va">$scenario</span><span class="st">&quot;</span> <span class="at">--output</span> <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/</span><span class="va">$scenario</span><span class="st">&quot;</span> <span class="kw">||</span> <span class="bu">exit</span> 1</span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="cf">done</span></span>
-<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-protocol-models.py <span class="at">--jar</span> /path/to/tla2tools.jar <span class="at">--output</span> <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/models&quot;</span></span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-protocol-proofs.py <span class="at">--tlapm</span> /path/to/tlapm <span class="at">--output</span> <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/induction&quot;</span></span>
-<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="ex">node</span> scripts/check-protocol-guards.mjs <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/guards&quot;</span> /path/to/z3</span>
-<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="ex">node</span> scripts/check-protocol-boundaries.mjs <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/boundaries&quot;</span></span></code></pre></div>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="cf">done</span></span></code></pre></div>
 <p>The idle cuts evict a local Worker immediately after deletion or
 after its first of two notifications. The lost-keys case erases a local
 guest database, then uses the real admission flow. No production

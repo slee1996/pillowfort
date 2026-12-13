@@ -27,51 +27,84 @@
 <h1 id="pillowfort-safety-of-the-room-state-machines">Pillowfort: Safety
 of the Room State Machines</h1>
 <p><em>Induction and finite exploration · Protocol v4-CS1 · Evidence
-edition 14 · 23 November 2026</em></p>
-<p>For each of the four model machines, we prove that its initial state
-satisfies an invariant and that each permitted step preserves it. A
-product step either takes the corresponding component step or leaves
-that component unchanged. Along with the product’s own send interlock,
-this establishes <strong>safety at every step</strong>, not a promise
-that any particular step will occur. <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/induction.json">Proof
+edition 16 · 12 December 2026</em></p>
+<p>For each of the four core model machines, three focused coupling
+models, and their product composition (eight TLAPS modules totaling 809
+obligations under TLAPM <code>3d9a552</code> and native Z3 4.13.3 with
+fresh fingerprints), we prove that the initial state satisfies an
+invariant and that each permitted step preserves it. A product step
+either takes the corresponding component step or leaves that component
+unchanged. Along with the product’s own send interlock, this establishes
+<strong>safety at every step</strong>, not a promise that any particular
+step will occur. <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/induction.json">Proof
 record</a>.</p>
 <table>
 <colgroup>
-<col style="width: 50%" />
-<col style="width: 50%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
 </colgroup>
 <thead>
 <tr>
 <th style="text-align: left;">Machine</th>
+<th style="text-align: right;">Obligations</th>
 <th style="text-align: left;">What the induction preserves</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;">M1: delivery</td>
+<td style="text-align: right;">87</td>
 <td style="text-align: left;">A send follows storage; grants belong to
 the current connection; prefix acknowledgment follows application.</td>
 </tr>
 <tr>
 <td style="text-align: left;">M2: admission</td>
+<td style="text-align: right;">54</td>
 <td style="text-align: left;">Activation follows approval, a stored Add,
-Welcome and proof. A reserved key token is not reused.</td>
+Welcome and proof; a reserved key token is not reused; durable
+<code>ambiguous</code> stays set through unactivated post-request phases
+and clears on activation or retirement.</td>
 </tr>
 <tr>
 <td style="text-align: left;">M3: resume</td>
+<td style="text-align: right;">45</td>
 <td style="text-align: left;">Reconciled replay precedes completion; the
 replacement connection cannot become ready without its matching
 acknowledgment.</td>
 </tr>
 <tr>
 <td style="text-align: left;">M4: succession</td>
+<td style="text-align: right;">253</td>
 <td style="text-align: left;">An offer fences rather than promotes. A
 switch consumes the nominated member’s stored acceptance, discards the
 old policy and initiates removal.</td>
 </tr>
 <tr>
+<td style="text-align: left;">RepeatedResume</td>
+<td style="text-align: right;">54</td>
+<td style="text-align: left;">Old completion requests and delayed ACKs
+retained across arbitrary replacement sockets cannot release a newer
+incarnation.</td>
+</tr>
+<tr>
+<td style="text-align: left;">ResumeAcrossSuccession</td>
+<td style="text-align: right;">188</td>
+<td style="text-align: left;">Coupled M3 replay + M4 handoff: a
+returning guest activates only under an authenticated replayed host view
+and exact non-superseded backlog terminator.</td>
+</tr>
+<tr>
+<td style="text-align: left;">ReconnectRace</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: left;">Host/guest recovery serialization, fencing
+of replaced sockets, late-close isolation, and persisted offer-deadline
+consistency across restarts.</td>
+</tr>
+<tr>
 <td style="text-align: left;">Composition</td>
+<td style="text-align: right;">80</td>
 <td style="text-align: left;">Every product transition projects to a
 permitted action or stutter in each component; ordinary sends obey the
 enabled interlocks.</td>
@@ -86,16 +119,23 @@ from the nominee. The selected rank is the least eligible and each offer
 removes one rank from the current policy’s untried set. Finite depletion
 bounds the number of offers under that policy; it does not require a
 participant to answer or prove a deadline will fire.</p>
-<p><code>RepeatedResume</code> retains completion requests and
-acknowledgments from previous sockets, including those naming the same
-backlog end. Only the current authenticated socket can activate, and
-only the corresponding receipt can release the endpoint. <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/guards.json">Concrete
-decision checks</a> and <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/boundaries.json">publication-path
-checks</a> connect selected source expressions and storage boundaries to
-these claims. Neither result establishes agreement between arbitrary
-divergent MLS histories.</p>
+<p><code>RepeatedResume</code>, <code>ResumeAcrossSuccession</code>, and
+<code>ReconnectRace</code> prove unbounded inductive safety for repeated
+socket incarnations, cross-host replay boundary reconciliation, and
+host/guest recovery races. <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/guards.json">Concrete
+decision checks</a> (28 scalar guard equivalences, 56 non-vacuity
+witnesses, and the ordered first-eligible scan) and <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/boundaries.json">publication-path
+checks</a> (36 storage-before-effect obligations across
+<code>src/room.ts</code>,
+<code>src/participant/secureRoomController.ts</code>,
+<code>src/participant/secureRoomEngine.ts</code>, and
+<code>src/participant/cryptoStateStore.ts</code>, rejecting 10 in-memory
+negative controls) connect selected source expressions and storage
+boundaries to these claims, reproducing byte-for-byte identically on
+macOS arm64 and GitHub Actions Ubuntu x86_64. Neither result establishes
+agreement between arbitrary divergent MLS histories.</p>
 <h2 id="finite-exploration-and-reachable-failure-schedules">Finite
 exploration and reachable failure schedules</h2>
 <table>
@@ -224,18 +264,22 @@ use the stated cutoffs. Counts are per configuration; they must not be
 interpreted as disjoint implementation states.</p>
 <p>The seven original sensitivity checks cover persistence ordering,
 grant and transfer binding, host preview readiness, KeyPackage reuse,
-snapshot reconciliation and admission interlocks. The handoff model adds
-two: accepting a snapshot without signed authority, and accepting an
-obsolete backlog end. The two-socket model adds two more: accepting a
-completion from the old socket and releasing the guest on the old ACK.
-Four further mutations delay the first offer, accept a stale socket
-close, nominate a guest before it completes replay, or renew the
-deadline during restart. Each produced its expected counterexample. The
-<code>Reinvite</code> model adds three checks: consuming a second offer
-with the first refusal receipt, replacing the stored invitation anchor
-on restore, and accepting a bootstrap from another admitted signer. Its
-positive witness activates a restored guest under the successor after a
-delayed refusal receipt.</p>
+snapshot reconciliation and admission interlocks; edition 16 adds
+<code>DropAmbiguous</code> on <code>M2Admission</code> (clearing durable
+<code>s.ambiguous</code> on crash while pending, detected in 7 generated
+/ 7 distinct states, bringing the mutation suite to 35 configurations
+across 68 total TLC profiles). The handoff model adds two: accepting a
+snapshot without signed authority, and accepting an obsolete backlog
+end. The two-socket model adds two more: accepting a completion from the
+old socket and releasing the guest on the old ACK. Four further
+mutations delay the first offer, accept a stale socket close, nominate a
+guest before it completes replay, or renew the deadline during restart.
+Each produced its expected counterexample. The <code>Reinvite</code>
+model adds three checks: consuming a second offer with the first refusal
+receipt, replacing the stored invitation anchor on restore, and
+accepting a bootstrap from another admitted signer. Its positive witness
+activates a restored guest under the successor after a delayed refusal
+receipt.</p>
 <p><code>HostPath</code> abstracts one host, a guest, two sockets, and
 two challenge values. A timeout changes the path to <em>suspect</em>,
 not the owner. Only the nominated participant can accept. Three
@@ -263,23 +307,38 @@ further witnesses reach a fourth host after removal and policy renewal,
 and a fourth replacement with old receipts still in flight. None
 establishes that all executions terminate. Focused models are not
 multiplied into the composed state count.</p>
-<p>Exact model sources, configurations and traces are included in the <a
-href="https://github.com/slee1996/pillowfort/releases/download/protocol-v4-cs1-evidence-2026-11-23-r14/Pillowfort-Protocol-v4-CS1-R14.zip">evidence
-bundle</a>. The <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/Protocol-Technical-Appendix.pdf">technical
+<p>Exact model sources, configurations and traces are recorded in the <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/qualification.json">edition
+16 verification records</a> (retaining the <a
+href="https://github.com/slee1996/pillowfort/releases/download/protocol-v4-cs1-evidence-2026-11-23-r14/Pillowfort-Protocol-v4-CS1-R14.zip">edition
+14 bundle</a> for earlier runs). The <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Technical-Appendix.pdf">technical
 appendix</a> specifies concrete fields and transitions; the <a
-href="https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/Protocol-Verification-Matrix.md">verification
+href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Verification-Matrix.md">verification
 matrix</a> distinguishes model coverage from implementation tests and
 unmodeled obligations. The reduced M3 model omits concrete
 historical-removal IDs and receive-before-close event scheduling; the
 composition does not establish consensus among arbitrary client
 host/epoch views.</p>
-<p>Browser faults exposed implementation states absent from TLC: a
+<p>Browser faults and executable OpenMLS chaos testing exposed
+implementation states absent from TLC: earlier browser cuts surfaced a
 completion ID that outlived its socket, cleanup discarded on roster
 absence, and reconsumption of an already-applied Remove immediately
-after close. The model traces and implementation regressions are
-distinct evidence. The earlier restored-application and
-explicit-shutdown regressions remain in the artifact.</p>
+after close. In edition 16, the in-process real-OpenMLS client chaos
+suite (<a
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/test/participant-chaos.test.ts"><code>test/participant-chaos.test.ts</code></a>,
+8 scenarios, 768 assertions) uncovered seven additional defects —
+mid-admission joiner disconnects closing the host, terminal close on a
+superseded <code>backlog-end</code>, a premature mutation guard on
+expired-admission cleanup, a zombie-removal rollback validation
+deadlock, disconnected pending joiners reported as activated in
+<code>room-state-snapshot</code>, live non-self
+<code>member-lifecycle</code> crashes during replay, and incomplete
+post-proof reconnect barrier/rollback cleanup. The model proofs and
+implementation regressions remain distinct evidence; none of these
+implementation defects is claimed as a TLC or TLAPS discovery. The
+earlier restored-application and explicit-shutdown regressions remain in
+the artifact.</p>
 <p>The remainder records the broader analysis plan and properties. A
 listed obligation is not automatically a proved property: consult the
 coverage matrix for the executed subset. Deadlock checking was
@@ -627,10 +686,12 @@ sender generation. <code>HistoricalCleanup</code> explores two
 independent retirements, repeated receipts and historical replay before
 and after close. Three outcome and four cleanup mutations must violate
 safety. These are symbolic tuples, not real MLS keys. The <a
-href="https://github.com/slee1996/pillowfort/blob/cbd7977df9df29bb6e80baf34a3f32b9f4dc4708/verification/relay-conformance.ts">production
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/verification/relay-conformance.ts">production
 relay observer</a> separately checks concrete fields, preconditions and
-effects across the implementation corpus; coverage of all frame kinds is
-not complete refinement.</p>
+effects across both the 74-test regression corpus (2,179 accepted / 40
+rejected steps) and a 20-room stateful conformance fuzzer
+(<code>test/relay-conformance-fuzz.test.ts</code>, 136,467 assertions);
+coverage of all frame kinds is not complete refinement.</p>
 <h2 id="composition-and-assumptions">7. Composition and assumptions</h2>
 <p>Compose in this order: <strong>M1 → M1+M2 → M1+M2+M3 with removal →
 all four.</strong> Each stage must preserve the earlier properties, not
@@ -691,15 +752,15 @@ properties, state/transition counts, outcomes, counterexample traces and
 their disposition, and implementation mappings. Record excluded
 properties and intentional liveness limits alongside successes.</p>
 <p>Deployed implementation: <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/docs/SECURE_ROOM_PROTOCOL_V4.md">Secure-room
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/docs/SECURE_ROOM_PROTOCOL_V4.md">Secure-room
 contract</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/src/secureRelayV4.ts">Relay
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/secureRelayV4.ts">Relay
 types and transitions</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/src/participant/secureRoomController.ts">Participant
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/participant/secureRoomController.ts">Participant
 controller</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/src/participant/secureRoomEngine.ts">Participant
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/participant/secureRoomEngine.ts">Participant
 engine</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/ccc195d8c069eeec5ff7190009837c6b93039deb/src/secureGameReducer.ts">Application
+href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/secureGameReducer.ts">Application
 reducer</a>.</p>
 </body>
 </html>
