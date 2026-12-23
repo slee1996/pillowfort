@@ -1,0 +1,70 @@
+{
+  "scope": "Dedicated local workerd Durable Object, hibernatable WebSockets, production browser bundle, MLS and IndexedDB. Not the Cloudflare edge.",
+  "environment": {
+    "os": "linux",
+    "release": "7.0.0-1021-aws",
+    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "logicalCpus": 4,
+    "memoryBytes": 16463360000,
+    "bun": "1.4.4",
+    "playwright": "1.65.0",
+    "chromium": "158.0.8127.18"
+  },
+  "benchmarks": [],
+  "faults": [
+    {
+      "fault": "sleep-awake-control",
+      "controlOnly": true,
+      "windowStartUtcMs": 1798048774445,
+      "windowEndUtcMs": 1798048788446,
+      "samplingIntervalMs": 1500,
+      "offers": [],
+      "signedAcceptances": [],
+      "peerObservedSwitches": [],
+      "samples": [
+        {
+          "submittedAt": 1798048774453,
+          "receivedAt": 1798048774528
+        },
+        {
+          "submittedAt": 1798048775977,
+          "receivedAt": 1798048776155
+        },
+        {
+          "submittedAt": 1798048777492,
+          "receivedAt": 1798048777675
+        },
+        {
+          "submittedAt": 1798048779022,
+          "receivedAt": 1798048779200
+        },
+        {
+          "submittedAt": 1798048780538,
+          "receivedAt": 1798048780714
+        },
+        {
+          "submittedAt": 1798048782064,
+          "receivedAt": 1798048782139
+        },
+        {
+          "submittedAt": 1798048783579,
+          "receivedAt": 1798048783759
+        },
+        {
+          "submittedAt": 1798048785109,
+          "receivedAt": 1798048785184
+        },
+        {
+          "submittedAt": 1798048786626,
+          "receivedAt": 1798048786804
+        },
+        {
+          "submittedAt": 1798048788139,
+          "receivedAt": 1798048788326
+        }
+      ],
+      "assumption": "Both observer clocks and the local Worker share the awake machine. A hardware result additionally requires independent OS sleep and full-wake evidence."
+    }
+  ],
+  "passed": true
+}

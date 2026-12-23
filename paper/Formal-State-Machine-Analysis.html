@@ -26,18 +26,18 @@
 <body>
 <h1 id="pillowfort-safety-of-the-room-state-machines">Pillowfort: Safety
 of the Room State Machines</h1>
-<p><em>Induction and finite exploration · Protocol v4-CS1 · Evidence
-edition 16 · 12 December 2026</em></p>
+<p><em>Induction and finite exploration · Protocol v4-CS1 (Post-Quantum
+Suite 0x0020) · Evidence edition 17 · 23 December 2026</em></p>
 <p>For each of the four core model machines, three focused coupling
 models, and their product composition (eight TLAPS modules totaling 809
-obligations under TLAPM <code>3d9a552</code> and native Z3 4.13.3 with
+obligations under TLAPM <code>342a744</code> and native Z3 4.13.3 with
 fresh fingerprints), we prove that the initial state satisfies an
 invariant and that each permitted step preserves it. A product step
 either takes the corresponding component step or leaves that component
 unchanged. Along with the product’s own send interlock, this establishes
 <strong>safety at every step</strong>, not a promise that any particular
 step will occur. <a
-href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/induction.json">Proof
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r17/induction.json">Proof
 record</a>.</p>
 <table>
 <colgroup>
@@ -123,10 +123,10 @@ participant to answer or prove a deadline will fire.</p>
 <code>ReconnectRace</code> prove unbounded inductive safety for repeated
 socket incarnations, cross-host replay boundary reconciliation, and
 host/guest recovery races. <a
-href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/guards.json">Concrete
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r17/guards.json">Concrete
 decision checks</a> (28 scalar guard equivalences, 56 non-vacuity
 witnesses, and the ordered first-eligible scan) and <a
-href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/boundaries.json">publication-path
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r17/boundaries.json">publication-path
 checks</a> (36 storage-before-effect obligations across
 <code>src/room.ts</code>,
 <code>src/participant/secureRoomController.ts</code>,
@@ -308,8 +308,10 @@ and a fourth replacement with old receipts still in flight. None
 establishes that all executions terminate. Focused models are not
 multiplied into the composed state count.</p>
 <p>Exact model sources, configurations and traces are recorded in the <a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r17/qualification.json">edition
+17 verification records</a> (retaining the <a
 href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/qualification.json">edition
-16 verification records</a> (retaining the <a
+16 records</a> and <a
 href="https://github.com/slee1996/pillowfort/releases/download/protocol-v4-cs1-evidence-2026-11-23-r14/Pillowfort-Protocol-v4-CS1-R14.zip">edition
 14 bundle</a> for earlier runs). The <a
 href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Technical-Appendix.pdf">technical
@@ -324,21 +326,25 @@ host/epoch views.</p>
 implementation states absent from TLC: earlier browser cuts surfaced a
 completion ID that outlived its socket, cleanup discarded on roster
 absence, and reconsumption of an already-applied Remove immediately
-after close. In edition 16, the in-process real-OpenMLS client chaos
-suite (<a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/test/participant-chaos.test.ts"><code>test/participant-chaos.test.ts</code></a>,
-8 scenarios, 768 assertions) uncovered seven additional defects —
-mid-admission joiner disconnects closing the host, terminal close on a
-superseded <code>backlog-end</code>, a premature mutation guard on
+after close. Across editions 16 and 17, the in-process real-OpenMLS
+client chaos suite (<a
+href="https://github.com/slee1996/pillowfort/blob/3b98626425187029151659ef7ea681ef7cfcb41c/test/participant-chaos.test.ts"><code>test/participant-chaos.test.ts</code></a>,
+8 scenarios, 765 assertions on OpenMLS <code>0.10.0</code> PQ suite
+<code>0x0020</code>) uncovered eight additional defects — mid-admission
+joiner disconnects closing the host, terminal close on a superseded
+<code>backlog-end</code>, a premature mutation guard on
 expired-admission cleanup, a zombie-removal rollback validation
 deadlock, disconnected pending joiners reported as activated in
 <code>room-state-snapshot</code>, live non-self
-<code>member-lifecycle</code> crashes during replay, and incomplete
-post-proof reconnect barrier/rollback cleanup. The model proofs and
-implementation regressions remain distinct evidence; none of these
-implementation defects is claimed as a TLC or TLAPS discovery. The
-earlier restored-application and explicit-shutdown regressions remain in
-the artifact.</p>
+<code>member-lifecycle</code> crashes during replay, incomplete
+post-proof reconnect barrier/rollback cleanup, and (in edition 17)
+hedged ML-DSA-44 signing randomizing <code>memberBinding.proof</code>
+across Welcome-drop reconnects and breaking idempotent <code>join</code>
+retries (fixed via FIPS 204 Section 5.2 deterministic signing). The
+model proofs and implementation regressions remain distinct evidence;
+none of these implementation defects is claimed as a TLC or TLAPS
+discovery. The earlier restored-application and explicit-shutdown
+regressions remain in the artifact.</p>
 <p>The remainder records the broader analysis plan and properties. A
 listed obligation is not automatically a proved property: consult the
 coverage matrix for the executed subset. Deadlock checking was
@@ -351,10 +357,10 @@ wrong identity, losing an acknowledged transition, or granting
 unauthorized authority?</p>
 <p>Use <strong>TLA+ with the TLC model checker</strong> for this
 coordination layer. Keep cryptography abstract: valid signatures and MLS
-transitions are checked capabilities, not reimplementations of Ed25519
-or MLS. This can find state-machine errors; it cannot establish
-cryptographic security or correctness of the browser, storage engine, or
-deployed implementation. <a
+transitions are checked capabilities, not reimplementations of
+ML-DSA-44, X-Wing, or MLS. This can find state-machine errors; it cannot
+establish cryptographic security or correctness of the browser, storage
+engine, or deployed implementation. <a
 href="https://lamport.azurewebsites.net/tla/tla.html">TLA+
 overview</a></p>
 <p>Start with four small models, then compose them. Add removal barriers
@@ -686,10 +692,10 @@ sender generation. <code>HistoricalCleanup</code> explores two
 independent retirements, repeated receipts and historical replay before
 and after close. Three outcome and four cleanup mutations must violate
 safety. These are symbolic tuples, not real MLS keys. The <a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/verification/relay-conformance.ts">production
+href="https://github.com/slee1996/pillowfort/blob/3b98626425187029151659ef7ea681ef7cfcb41c/verification/relay-conformance.ts">production
 relay observer</a> separately checks concrete fields, preconditions and
-effects across both the 74-test regression corpus (2,179 accepted / 40
-rejected steps) and a 20-room stateful conformance fuzzer
+effects across both the 74-test ML-DSA-44 regression corpus (2,179
+accepted / 40 rejected steps) and a 20-room stateful conformance fuzzer
 (<code>test/relay-conformance-fuzz.test.ts</code>, 136,467 assertions);
 coverage of all frame kinds is not complete refinement.</p>
 <h2 id="composition-and-assumptions">7. Composition and assumptions</h2>
@@ -752,15 +758,15 @@ properties, state/transition counts, outcomes, counterexample traces and
 their disposition, and implementation mappings. Record excluded
 properties and intentional liveness limits alongside successes.</p>
 <p>Deployed implementation: <a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/docs/SECURE_ROOM_PROTOCOL_V4.md">Secure-room
+href="https://github.com/slee1996/pillowfort/blob/main/docs/SECURE_ROOM_PROTOCOL_V4.md">Secure-room
 contract</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/secureRelayV4.ts">Relay
+href="https://github.com/slee1996/pillowfort/blob/3b98626425187029151659ef7ea681ef7cfcb41c/src/secureRelayV4.ts">Relay
 types and transitions</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/participant/secureRoomController.ts">Participant
+href="https://github.com/slee1996/pillowfort/blob/3b98626425187029151659ef7ea681ef7cfcb41c/src/participant/secureRoomController.ts">Participant
 controller</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/participant/secureRoomEngine.ts">Participant
+href="https://github.com/slee1996/pillowfort/blob/3b98626425187029151659ef7ea681ef7cfcb41c/src/participant/secureRoomEngine.ts">Participant
 engine</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/src/secureGameReducer.ts">Application
+href="https://github.com/slee1996/pillowfort/blob/3b98626425187029151659ef7ea681ef7cfcb41c/src/secureGameReducer.ts">Application
 reducer</a>.</p>
 </body>
 </html>

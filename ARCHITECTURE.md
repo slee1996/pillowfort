@@ -23,7 +23,9 @@ privileged plaintext relay clients.
 ## Protocol and admission
 
 Production accepts only protocol v4. There is no plaintext fallback or downgrade
-to the older shared-key protocols. OpenMLS ciphersuite 1 protects application
+to the older shared-key protocols or classical suites. OpenMLS post-quantum
+ciphersuite `0x0020` (decimal 32: hybrid X-Wing ML-KEM-768 + X25519,
+ChaCha20-Poly1305, SHA-384, and FIPS 204 ML-DSA-44) protects application
 events, including chat, drawing, presence, and games.
 
 Setup and reconnect use fresh challenges and invitation- and device-bound

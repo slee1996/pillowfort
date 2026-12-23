@@ -16,9 +16,13 @@ outcomes, and relay liveness trust assumption.
 
 ## Security goals
 
-Protocol v4 uses MLS 1.0 (RFC 9420) with ciphersuite 1,
-`MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`. Each browser device has its own
-MLS signing and HPKE identity. The implementation is designed to provide:
+Protocol v4 uses MLS 1.0 (RFC 9420) with post-quantum ciphersuite `0x0020`
+(decimal `32`, `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44` from
+`draft-ietf-mls-pq-ciphersuites` via OpenMLS `0.10.0`): hybrid X-Wing
+(`ML-KEM-768 + X25519`) KEM, 256-bit `ChaCha20-Poly1305` AEAD, `SHA-384` /
+`HKDF-SHA384`, and FIPS 204 `ML-DSA-44` signatures. Each browser device has its
+own MLS signing and hybrid PQ HPKE identity. The implementation is designed to
+provide:
 
 - authenticated, per-device group membership with explicit Add, Remove, and
   Update commits;
@@ -44,12 +48,15 @@ whole `f-` namespace is reserved for generated rooms. A paid custom code is
 4–10 characters and setup requires a live entitlement bound to that exact code
 and redemption session.
 
-The protocol accepts only version 4, ciphersuite 1, OpenMLS 0.8.1, KeyPackages
-of at most 16 KiB, opaque relay payloads of at most 64 KiB, and complete
-WebSocket frames of at most 96 KiB. Identifiers and base64url values are
-strictly canonical. Unknown fields, wrong versions or suites, malformed
-encodings, mismatched room instances, duplicate identifiers, invalid routes,
-and oversized values fail closed.
+The protocol accepts only version 4, post-quantum ciphersuite 32 (`0x0020`),
+OpenMLS 0.10.0, KeyPackages and MLS wire messages of at most 128 KiB, ratchet
+trees and opaque relay payloads (including Welcome + ratchet-tree admission
+bundles) of at most 256 KiB, and complete WebSocket frames of at most 384 KiB
+(per-device relay backlog capped at 512 KiB; persisted relay state capped at
+8 MiB; wrapped client MLS snapshot capped at 16 MiB). Identifiers and base64url
+values are strictly canonical. Unknown fields, wrong versions or suites
+(including classical suite 1), malformed encodings, mismatched room instances,
+duplicate identifiers, invalid routes, and oversized values fail closed.
 
 WebSocket upgrade URLs accept exactly one `room` and one `protocol=4` query
 parameter. Duplicate or unknown parameters—including secret/password-looking
@@ -130,8 +137,13 @@ re-entering the exact copied password.
 
 The resolved invitation secret is not an MLS group key and cannot decrypt MLS
 traffic. A second, domain-separated PBKDF2-HMAC-SHA-256 derivation with 600,000
-iterations produces the Ed25519 invitation-authentication key. The relay stores
-its public key, not the invitation secret or private key.
+iterations produces a 32-byte seed that derives the FIPS 204 ML-DSA-44
+invitation-authentication keypair (`pbkdf2-sha256-600k-mldsa44-v4`, 1,312-byte
+public key, 2,420-byte signature). Signing uses FIPS 204 Section 5.2
+deterministic mode (`rnd = 0^32`) so idempotent setup/join retries reproduce
+exact `memberBinding` frame digests across disconnects and cold restarts without
+caching secret material. The relay stores only the invitation public key, not
+the invitation secret or private key.
 
 Custom passwords are a deliberate usability compromise, not equivalent to the
 generated 128-bit default. The invitation public key and a stolen local wrapped
@@ -172,7 +184,7 @@ They carry:
 
 - a `SecureMemberHelloV4` with the exact protocol, suite, room instance,
   device ID, and one single-use MLS KeyPackage;
-- the device's Ed25519 MLS credential public key; and
+- the device's 1,312-byte FIPS 204 ML-DSA-44 MLS credential public key; and
 - an invitation-signed `RoomInvitationMemberBindingV4`.
 
 The member binding is a long-lived admission authorization, separate from the
@@ -188,7 +200,7 @@ request, challenge, and device public key. Challenges are random, expire, and
 are consumed by the authentication attempt. Setup establishes the room's
 invitation public key; later join attempts must verify under that stored key.
 
-After a handoff, an admitted member can export a new private link. Its fragment adds `host=<roomInstance>.<deviceId>.<signaturePublicKey>` (canonical unpadded base64url; 16, 16 and 32 bytes). The sharer reads the current host from settled signed room state and its credential from the MLS roster. Without this field a new join trusts only the invitation-authorized founder. With it the joiner retains the exact pin with its encrypted KeyPackage, still verifies the founder binding, and checks the pinned device and key against the Welcome roster and signed bootstrap sender. It never learns its trust anchor from the relay. The optional `join.expectedHostId` lets the relay refuse an obsolete link before Add (`invitation-host-changed`); it is a routing guard, not proof of authority. An existing admitted device resumes with its own identity, not a new invitation.
+After a handoff, an admitted member can export a new private link. Its fragment adds `host=<roomInstance>.<deviceId>.<signaturePublicKeyDigest>` (canonical unpadded base64url; 16, 16 and 48 bytes — 110 characters total), where `<signaturePublicKeyDigest>` is `SHA-384("pillowfort:secure-host-pin:v4\0" || signaturePublicKeyBytes)`, keeping invitation URLs compact while providing 192-bit post-quantum collision resistance over the 1,312-byte ML-DSA-44 public key. The sharer reads the current host from settled signed room state and its credential from the MLS roster. Without this field a new join trusts only the invitation-authorized founder. With it the joiner retains the exact pin with its encrypted KeyPackage, still verifies the founder binding, and checks the pinned device and SHA-384 key digest against the Welcome roster and signed bootstrap sender. It never learns its trust anchor from the relay. The optional `join.expectedHostId` lets the relay refuse an obsolete link before Add (`invitation-host-changed`); it is a routing guard, not proof of authority. An existing admitted device resumes with its own identity, not a new invitation.
 
 The founder becomes the first active member. A later join follows this exact
 admission sequence:
@@ -246,7 +258,7 @@ An MLS wire message is carried in a bounded `SecureRelayEnvelopeV4`:
 ```text
 {
   v: 4,
-  suite: 1,
+  suite: 32,
   roomInstance: base64url(16 bytes),
   messageId: base64url(16 bytes),
   route: "host" | "group" | "device",
@@ -273,9 +285,10 @@ large size classes.
 One strict, versioned application-event union carries all protected product and
 game semantics. Each event includes a random event ID, the room instance,
 sender device ID, per-device monotonic sequence, relay-assigned logical order,
-content, and an Ed25519 signature made by the key in that device's MLS
-credential. Verification uses strict Ed25519 behavior with ZIP-215 acceptance
-disabled.
+content, and a 2,420-byte FIPS 204 ML-DSA-44 signature made by the 1,312-byte
+public key in that device's MLS credential. Verification enforces canonical
+key and signature byte lengths and rejects non-canonical encodings before
+running ML-DSA-44 verification.
 
 Recipients reject non-canonical values, unknown keys, invalid signatures,
 duplicate event IDs, sequence regression, logical-order mismatch, non-members,
@@ -436,7 +449,7 @@ timer. A close from a replaced socket cannot start succession.
 If another device is connected and the host authenticated with the optional
 outer field `hostProbe:true`, the relay also checks the bidirectional application
 path. After ten seconds it persists a fresh 16-byte nonce and sends
-`{kind:"secure-server",v:4,suite:1,type:"host-path-probe",nonce}`. With no
+`{kind:"secure-server",v:4,suite:32,type:"host-path-probe",nonce}`. With no
 matching reply after five seconds it resends the same challenge; after ten
 more seconds without a reply it applies the ordinary disconnect transition to
 that exact host connection. A normal socket close takes effect immediately.
@@ -585,12 +598,19 @@ an attacker already copied.
 
 ## OpenMLS artifact and memory controls
 
-The repository pins Rust 1.94.1, `wasm-bindgen-cli` 0.2.120, OpenMLS 0.8.1, and
+The repository pins Rust 1.94.1, `wasm-bindgen-cli` 0.2.120, OpenMLS 0.10.0, and
 the complete Cargo dependency lockfile. Production builds run with `--locked`
-in a fresh target directory. A checked-in manifest hashes the toolchain,
-adapter, vendored patches, generated browser artifacts, and all relevant source
-inputs; the build verifies both the source set and exact artifact set before
-Vite bundles them.
+in a fresh target directory with `RUSTFLAGS='--cfg getrandom_backend="wasm_js"'`.
+All five vendored OpenMLS/HPKE provider crates (`hpke-rs` 0.8.3,
+`hpke-rs-rust-crypto` 0.8.1, `openmls-rust-crypto` 0.7.0,
+`openmls-basic-credential` 0.7.0, and `openmls-memory-storage` 0.7.0) are
+narrowed strictly to ciphersuite `0x0020` (X-Wing draft-06, HKDF-SHA384,
+ChaCha20-Poly1305, SHA-384, ML-DSA-44), with `zeroize` enabled across `x-wing`,
+`ml-dsa`, `chacha20poly1305`, and `shake` (and `libcrux`/`fluvio-wasm-timer`
+removed; OpenMLS 0.10.0 uses `web-time` 1.1 directly). A checked-in manifest
+hashes the toolchain, adapter, vendored patches, generated browser artifacts
+(`1,248,239`-byte WASM), and all 39 reviewed source inputs; the build verifies
+both the source set and exact artifact set before Vite bundles them.
 
 The local WASM adapter is deliberately narrow. It bounds input, converts
 failures to closed errors, copies exported bytes directly into JavaScript-owned
@@ -665,9 +685,12 @@ properties:
     after 276 admitted KeyPackages. An authorized participant can consume this
     finite room-lifetime availability through valid admissions; recreation is
     the recovery path.
-13. **Dependency maintenance.** The pinned timer fork no longer depends on
-    `instant`. The lockfile, provider vectors and reproducible browser artifacts
-    can detect dependency drift; they cannot establish that dependencies are defect-free.
+13. **Dependency maintenance.** `fluvio-wasm-timer` has been removed (OpenMLS
+    0.10.0 uses `web-time` 1.1). The lockfile, external PQ provider vectors
+    (CFRG X-Wing draft-06 KAT, OpenSSL SHAKE256 `DeriveKeyPair`, FIPS 204
+    ML-DSA-44 cross-implementation vectors), and reproducible browser artifacts
+    can detect dependency drift; they cannot establish that dependencies are
+    defect-free.
 14. **No absolute proof.** Tests, source pinning, threat analysis, and review
     reduce known risk. They cannot prove the absence of implementation,
     compiler, runtime, cryptographic-library, or deployment defects.

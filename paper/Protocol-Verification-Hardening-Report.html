@@ -384,45 +384,45 @@
 <body>
   <article class="page">
     <header>
-      <div class="kicker">Pillowfort Protocol v4-CS1 · Engineering Verification Report</div>
-      <h1>Verification Hardening, Real-OpenMLS Chaos Testing &amp; Defect Discovery</h1>
+      <div class="kicker">Pillowfort Protocol v4-CS1 · Post-Quantum Suite 0x0020 · Edition 17 Verification Report</div>
+      <h1>Post-Quantum MLS Cutover, Verification Hardening &amp; Real-OpenMLS Chaos Testing</h1>
       <p class="subtitle">
-        Post-Edition 15 expansion of inductive TLA+ proofs, Z3 AST guard equivalences, TypeScript publication-boundary analysis, stateful relay fuzzing, and real-OpenMLS client chaos testing — plus seven real protocol defects and CI/dependency issues discovered, fixed, and verified.
+        Edition 17 clean cutover to post-quantum MLS ciphersuite <code>0x0020</code> (OpenMLS <code>0.10.0</code>, hybrid X-Wing ML-KEM-768+X25519, ChaCha20-Poly1305, SHA-384, FIPS 204 ML-DSA-44) alongside expanded inductive TLA+ proofs, Z3 AST guard equivalences, TypeScript publication-boundary analysis, stateful relay fuzzing, and real-OpenMLS chaos testing — uncovering and fixing eight real protocol defects plus CI and dependency advisories.
       </p>
       <div class="meta-grid">
         <div class="meta-item">
           <strong>Release Commits (main)</strong>
-          <code>aa82ad1</code> (protocol &amp; CI)<br />
-          <code>299cccf</code> (RustSec &amp; WASM)
+          <code>3b98626</code> (PQ MLS 0x0020)<br />
+          <code>f82283f</code> (TLAPM 342a744 pin)
         </div>
         <div class="meta-item">
           <strong>Production App Worker</strong>
           <code>pillowfort.xyz</code><br />
-          Version <code>ebc65326-643e-464a-8e1b-f93bddf2d40a</code>
+          Version <code>892e4e3d-2ed8-4194-a025-f7068690d4bb</code>
         </div>
         <div class="meta-item">
           <strong>Production Hosted MCP</strong>
           <code>mcp.pillowfort.xyz</code><br />
-          Version <code>ad315e08-3cbe-4ca1-a79c-f9c7dfca6cc6</code>
+          Version <code>03aa0c5b-a6e7-49fc-9f0f-2b8caf2435d5</code>
         </div>
         <div class="meta-item">
           <strong>Report Date &amp; Toolchain</strong>
-          12 December 2026<br />
-          <code>tla2tools 1.7.4</code> · <code>TLAPM 3d9a552</code> · <code>Z3 4.13.3</code>
+          23 December 2026<br />
+          <code>OpenMLS 0.10.0</code> · <code>tla2tools 1.7.4</code> · <code>TLAPM 342a744</code> · <code>Z3 4.13.3</code>
         </div>
       </div>
     </header>
 
     <div class="callout epistemic">
       <strong>Epistemic Scope &amp; Non-Claims</strong>
-      This report distinguishes proved model properties from static AST checks and executable implementation evidence. TLAPS induction proves safety for the abstract TLA+ state machines under atomic storage and abstract signatures; it is not a whole-program refinement proof from TypeScript or Rust/WASM to TLA+. The seven production defects documented in Section 4 were uncovered by the new real-OpenMLS client chaos harness (<code>test/participant-chaos.test.ts</code>), not by TLC or TLAPS.
+      This report distinguishes proved model properties from static AST checks, external cryptographic KATs, and executable implementation evidence. TLAPS induction proves safety for the abstract TLA+ state machines under atomic storage and abstract signatures; it is not a whole-program refinement proof from TypeScript or Rust/WASM to TLA+. The eight production defects documented in Section 4 (including hedged ML-DSA-44 breaking idempotent join retries during the Edition 17 PQ cutover) were uncovered by the real-OpenMLS client chaos harness (<code>test/participant-chaos.test.ts</code>), not by TLC or TLAPS.
     </div>
 
     <div class="summary-cards">
       <div class="card">
         <div class="label">TLAPS Inductive Proofs</div>
         <div class="metric">8 modules</div>
-        <div class="delta">809 obligations (+2 modules, Z3 4.13.3)</div>
+        <div class="delta">809 obligations (TLAPM 342a744 · Z3 4.13.3)</div>
       </div>
       <div class="card">
         <div class="label">TLC Model Profiles</div>
@@ -440,14 +440,14 @@
         <div class="delta">+16 sites · 10 negative controls</div>
       </div>
       <div class="card">
-        <div class="label">Fuzz &amp; OpenMLS Chaos</div>
-        <div class="metric">137,235</div>
-        <div class="delta">assertions across 20 rooms &amp; 8 chaos runs</div>
+        <div class="label">Fuzz &amp; PQ OpenMLS Chaos</div>
+        <div class="metric">137,232</div>
+        <div class="delta">assertions across 20 ML-DSA-44 rooms &amp; 8 chaos runs</div>
       </div>
       <div class="card bug">
         <div class="label">Real Defects Caught</div>
-        <div class="metric">7 + 1</div>
-        <div class="delta">7 protocol bugs + 1 OTel allowlist bug</div>
+        <div class="metric">8 + 1</div>
+        <div class="delta">8 protocol/PQ bugs + 1 OTel allowlist bug</div>
       </div>
     </div>
 
@@ -457,16 +457,16 @@
         <li><a href="#architecture">Verification Stack &amp; Before/After Coverage</a></li>
         <li><a href="#formal">TLA+ Models &amp; TLAPS Inductive Proofs</a></li>
         <li><a href="#static">Source-Level Z3 Guards &amp; Publication Boundaries</a></li>
-        <li><a href="#defects">Seven Real Protocol Defects Found &amp; Fixed</a></li>
-        <li><a href="#dynamic">Stateful Relay Fuzzer &amp; OpenMLS Chaos Harness</a></li>
-        <li><a href="#release">Production Release, Telemetry &amp; Gate Results</a></li>
+        <li><a href="#defects">Eight Real Protocol &amp; PQ Defects Found &amp; Fixed</a></li>
+        <li><a href="#dynamic">Stateful Relay Fuzzer &amp; PQ OpenMLS Chaos Harness</a></li>
+        <li><a href="#release">Post-Quantum Measurements, Release &amp; Gate Results</a></li>
         <li><a href="#exclusions">Remaining Exclusions &amp; Open Work</a></li>
       </ol>
     </nav>
 
     <h2 id="architecture">1. Verification Stack &amp; Before/After Coverage</h2>
     <p>
-      Pillowfort v4-CS1 separates cryptographic confidentiality (OpenMLS ciphersuite 1: X25519, AES-128-GCM, SHA-256, Ed25519 at endpoints) from untrusted relay coordination (Durable Object ordering grants, delivery backlogs, admission barriers, and consent-based host succession). Prior to this hardening pass (through Edition 15, commit <code>e7e39c1</code>), the verification stack combined bounded TLC model checking, six TLAPS inductive modules, 14 Z3 AST guard checks, 20 AST publication-boundary checks, opaque-payload relay tests, and scripted browser fault exercises.
+      Pillowfort v4-CS1 (Edition 17) separates post-quantum cryptographic confidentiality (OpenMLS <code>0.10.0</code> ciphersuite <code>0x0020</code> / decimal <code>32</code>: hybrid X-Wing <code>ML-KEM-768 + X25519</code> KEM, 256-bit <code>ChaCha20-Poly1305</code> AEAD, <code>SHA-384</code> / <code>HKDF-SHA384</code>, and FIPS 204 <code>ML-DSA-44</code> signatures at endpoints, with zero classical suite-1 fallback) from untrusted relay coordination (Durable Object ordering grants, delivery backlogs, admission barriers, and consent-based host succession). Prior to this hardening pass (through Edition 15, commit <code>e7e39c1</code>), the verification stack combined bounded TLC model checking, six TLAPS inductive modules, 14 Z3 AST guard checks, 20 AST publication-boundary checks, opaque-payload relay tests, and scripted browser fault exercises.
     </p>
     <p>
       Audit of that stack identified five concrete blind spots: (1) <code>M2Admission.tla</code> updated its durable <code>ambiguous</code> flag without enforcing it in <code>Safety</code>; (2) the coupled cross-host resume and host/guest reconnect race models had only bounded TLC checks, not unbounded TLAPS induction; (3) 14 adjacent relay decision predicates and the entire participant controller (<code>secureRoomController.ts</code>) plus Worker host-path persistence (<code>room.ts</code>) were outside the Z3/AST checkers; (4) relay conformance only ran against handwritten regression sequences; and (5) no fast, deterministic harness drove the real OpenMLS WASM <code>SecureRoomEngine</code> and <code>SecureRoomController</code> together under fault injection.
@@ -505,13 +505,13 @@
         <text x="28" y="175" font-size="12" font-weight="700" fill="#991b1b">LAYER 4 · REAL-OPENMLS END-TO-END CHAOS (NEW)</text>
         <text x="28" y="195" font-size="13" font-weight="700" fill="#0f172a">OpenMLS WASM Engine + Controller + Conformance Relay</text>
         <text x="28" y="213" font-size="11.5" fill="#334155">Injected CAS/storage faults · wire drops · mid-replay cuts · double transfers</text>
-        <text x="28" y="230" font-size="11.5" font-weight="700" fill="#991b1b">Discovered 7 real protocol &amp; state-validation defects → fixed &amp; regression-tested</text>
+        <text x="28" y="230" font-size="11.5" font-weight="700" fill="#991b1b">Discovered 8 real protocol &amp; PQ signing defects → fixed &amp; regression-tested</text>
 
         <!-- Layer 5 -->
         <rect x="436" y="152" width="390" height="100" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="1.5" />
-        <text x="450" y="175" font-size="12" font-weight="700" fill="#334155">LAYER 5 · RUNTIME, CRYPTO &amp; LIVE TELEMETRY GATES</text>
+        <text x="450" y="175" font-size="12" font-weight="700" fill="#334155">LAYER 5 · RUNTIME, PQ CRYPTO &amp; LIVE TELEMETRY GATES</text>
         <text x="450" y="195" font-size="13" font-weight="700" fill="#0f172a">27 Security Suites · Hosted MCP · Production Probes</text>
-        <text x="450" y="213" font-size="11.5" fill="#334155">Playwright IndexedDB/Web Locks · RFC 9180 HPKE · WASM zeroization</text>
+        <text x="450" y="213" font-size="11.5" fill="#334155">Playwright IndexedDB/Web Locks · X-Wing/ML-DSA-44 KATs · WASM zeroization</text>
         <text x="450" y="230" font-size="11.5" fill="#334155">Live /.well-known/telemetry-health 200 OK across app, MCP &amp; marketing</text>
 
         <!-- Arrows -->
@@ -565,13 +565,19 @@
           <td>Relay trace conformance</td>
           <td>72 handwritten relay tests</td>
           <td><strong>74 tests + 20-room stateful fuzzer</strong></td>
-          <td>20 seeded rooms × 300 transitions with real Ed25519 keys, adversarial injections, 136,467 assertions</td>
+          <td>20 seeded rooms × 300 transitions with real FIPS 204 ML-DSA-44 keys, adversarial injections, 136,467 assertions</td>
         </tr>
         <tr>
           <td>Real-OpenMLS client chaos</td>
           <td>None (scripted browser tests only)</td>
-          <td><strong>8 chaos scenarios (768 assertions)</strong></td>
-          <td>In-process real OpenMLS WASM + <code>SecureRoomEngine</code> + <code>SecureRoomController</code> + CAS fault injection</td>
+          <td><strong>8 PQ chaos scenarios (765 assertions)</strong></td>
+          <td>In-process real OpenMLS 0.10.0 PQ WASM + <code>SecureRoomEngine</code> + <code>SecureRoomController</code> + CAS fault injection</td>
+        </tr>
+        <tr>
+          <td>Post-quantum cryptography</td>
+          <td>Classical suite 1 (X25519/AES-128-GCM/Ed25519)</td>
+          <td><strong>PQ suite <code>0x0020</code> (X-Wing + ML-DSA-44)</strong></td>
+          <td>7/7 native KAT &amp; fail-closed tests, 20-member PQ scaling test, compact SHA-384 host pin, 0 leaked WASM epoch windows</td>
         </tr>
         <tr>
           <td>Security gate test files</td>
@@ -767,7 +773,7 @@
       </li>
     </ul>
 
-    <h2 id="defects">4. Seven Real Protocol Defects Found &amp; Fixed</h2>
+    <h2 id="defects">4. Eight Real Protocol &amp; PQ Defects Found &amp; Fixed</h2>
     <p>
       Running real OpenMLS WASM endpoints (<code>SecureRoomEngine</code> + <code>SecureRoomController</code>) against the conformance-wrapped relay (<code>verification/relay-conformance.ts</code>) under wire drops, mid-admission disconnects, concurrent peer resumes, and expiration clocks uncovered <strong>seven genuine protocol/implementation defects</strong> that had slipped past 15 editions of opaque-payload relay tests and post-bootstrap engine tests.
     </p>
@@ -884,33 +890,49 @@
       </dl>
     </div>
 
+    <div class="bug-card">
+      <h3>Defect 8 — Hedged ML-DSA-44 signing broke byte-exact idempotent <code>join</code> reconnects (Edition 17)</h3>
+      <dl class="bug-grid">
+        <dt>Location</dt>
+        <dd><code>src/mlDsa44.ts</code> (<code>mlDsa44SignWithSeed</code>)</dd>
+        <dt>Trigger</dt>
+        <dd>A pending joiner loses its WebSocket right on <code>Welcome</code> delivery (<code>test/participant-chaos.test.ts</code> Scenarios 7 &amp; 8) and reconnects idempotently by recomputing <code>createRoomInvitationMemberBindingV4</code> from the room secret.</dd>
+        <dt>Root Cause</dt>
+        <dd>Unlike deterministic RFC 8032 Ed25519, <code>@noble/post-quantum</code>'s default FIPS 204 ML-DSA-44 signing uses hedged mode (fresh 32-byte randomness per call). Re-signing the identical immutable binding on reconnect produced a different 2,420-byte <code>memberBinding.proof</code> and therefore a different canonical <code>join</code> frame digest, causing the relay to reject every idempotent retry with <code>duplicate-id</code> until the authentication retry limit closed the joiner.</dd>
+        <dt>Fix</dt>
+        <dd>Passed <code>{ extraEntropy: false }</code> (FIPS 204 Section 5.2 deterministic ML-DSA-44 signing, <code>rnd = 0^32</code>) in <code>mlDsa44SignWithSeed</code>, restoring byte-exact idempotent <code>setup</code> and <code>join</code> retries across socket drops and cold restarts without caching secret keys.</dd>
+        <dt>Regressions</dt>
+        <dd>Welcome-drop reconnect and post-proof disconnect chaos tests in <code>test/participant-chaos.test.ts</code>.</dd>
+      </dl>
+    </div>
+
     <div class="callout">
       <strong>Bonus Review &amp; CI Catches Fixed</strong>
       <ul>
         <li><strong>Telemetry collector allowlist drift</strong>: Added missing <code>room_next_event</code> and <code>room_cancel_event_wait</code> tools to <code>observability/collector.yaml:87</code> and guarded sync with <code>docs/agents/tools.json</code> in <code>test/telemetry.test.ts</code>.</li>
-        <li><strong>Upstream TLAPM CI asset 404</strong>: Re-pinned <code>.github/workflows/protocol-induction.yml</code> and <code>scripts/check-protocol-proofs.py</code> to TLAPM <code>3d9a552</code> (asset <code>865509657</code>, SHA-256 verified) with Z3 4.13.3.</li>
-        <li><strong>Locked dependency CVEs (npm &amp; RustSec)</strong>: Upgraded <code>wrangler</code> to <code>4.173.1</code> and updated <code>cross-spawn</code> so <code>npm audit --package-lock-only --audit-level=moderate</code> reports <code>0 vulnerabilities</code> across root, <code>client/</code>, and <code>hosted-mcp/</code>. Upgraded the OpenMLS WASM provider lockfile to <code>serde_json 1.0.157</code>, <code>serde 1.0.230</code>, <code>pin-project-lite 0.2.19</code>, and <code>ed25519-dalek 3.0.0</code> / <code>x25519-dalek 3.0.0</code> (<code>curve25519-dalek 5.1.0</code>) across the three suite-1 vendor crates, clearing all 4 RustSec advisories (<code>RUSTSEC-2026-0620</code>, <code>-0649</code>, <code>-0650</code>, <code>-0659</code>) and all yanked warnings, then rebuilt and re-pinned the browser WASM artifacts under Rust <code>1.94.1</code> and <code>wasm-bindgen 0.2.120</code>.</li>
+        <li><strong>Upstream TLAPM CI asset rotations</strong>: Re-pinned <code>.github/workflows/protocol-induction.yml</code> and <code>scripts/check-protocol-proofs.py</code> to TLAPM <code>342a744</code> (asset <code>901645272</code>, SHA-256 verified) with Z3 4.13.3.</li>
+        <li><strong>Locked dependency CVEs (npm &amp; RustSec)</strong>: Upgraded <code>client/</code> to <code>vite 6.4.6</code> (critical <code>GHSA-p4f5-76q4-ffq7</code>), remediated <code>semver</code> (<code>GHSA-rfgr-cjwv-66j6</code>), and kept <code>wrangler 4.173.1</code> so <code>npm audit --package-lock-only --audit-level=moderate</code> reports <strong>0 vulnerabilities</strong> across root, <code>client/</code>, and <code>hosted-mcp/</code>. Upgraded the OpenMLS WASM crate to <code>openmls 0.10.0</code> with all five vendored provider crates narrowed strictly to PQ ciphersuite <code>0x0020</code>, removed <code>fluvio-wasm-timer</code> (replaced by <code>web-time 1.1</code>), enabled <code>zeroize</code> across <code>x-wing</code>, <code>ml-dsa</code>, <code>chacha20poly1305</code>, and <code>shake</code>, rebuilt and re-pinned the <code>1,248,239</code>-byte browser WASM artifact under Rust <code>1.94.1</code> and <code>wasm-bindgen 0.2.120</code>, and verified <strong>0 RustSec vulnerabilities</strong> against RustSec DB <code>6c06395c</code> (2026-12-23; 1 informational unmaintained warning <code>RUSTSEC-2026-0173</code> on unreachable optional <code>proc-macro-error2 2.0.1</code> recorded transparently with zero suppressions).</li>
       </ul>
     </div>
 
-    <h2 id="dynamic">5. Stateful Relay Fuzzer &amp; OpenMLS Chaos Harness</h2>
+    <h2 id="dynamic">5. Stateful Relay Fuzzer &amp; PQ OpenMLS Chaos Harness</h2>
 
     <h3>5.1 Stateful Randomized Relay Conformance Fuzzer (<code>test/relay-conformance-fuzz.test.ts</code>)</h3>
     <p>
-      Wraps every transition through <code>verification/relay-conformance.ts</code> across <strong>20 deterministic seeded rooms × 300 transitions</strong> using real Ed25519 keypairs (<code>@noble/ed25519</code>). Alongside valid protocol actions (setup, join, Add/Welcome/bootstrap/join-proof/activate, application &amp; commit previews/decisions, prefix ACKs, disconnects, resumes, manual &amp; automatic host succession, zombie cleanup, clock expiry, room retirement), the fuzzer injects adversarial frames:
+      Wraps every transition through <code>verification/relay-conformance.ts</code> across <strong>20 deterministic seeded rooms × 300 transitions</strong> using real FIPS 204 ML-DSA-44 keypairs (<code>@noble/post-quantum 0.8.1</code>). Alongside valid protocol actions (setup, join, Add/Welcome/bootstrap/join-proof/activate, application &amp; commit previews/decisions, prefix ACKs, disconnects, resumes, manual &amp; automatic host succession, zombie cleanup, clock expiry, room retirement), the fuzzer injects adversarial frames:
     </p>
     <ul>
-      <li>KeyPackage reuse, wrong-target succession claims, forged Ed25519 signatures, and wrong <code>policyEventId</code> sidecars;</li>
+      <li>KeyPackage reuse, wrong-target succession claims, forged ML-DSA-44 signatures, and wrong <code>policyEventId</code> sidecars;</li>
       <li>Stale grant sockets, tampered message retries, stale <code>resume-complete</code> terminators, retired/pending device resumes;</li>
       <li>Wrong <code>expectedHostId</code> joins after succession and non-host <code>activate</code> attempts.</li>
     </ul>
     <p>
-      After every accepted transition, the fuzzer asserts independent cross-step invariants: consent-ledger verification for every host change, KeyPackage digest uniqueness, retired-status monotonicity, exact backlog byte accounting, grant/queue coherence, and lossless <code>exportSecureRelayStateV4</code> → <code>importSecureRelayStateV4</code> round-tripping. Result: <strong>136,467 assertions passed in 4.6 seconds</strong>.
+      After every accepted transition, the fuzzer asserts independent cross-step invariants: consent-ledger verification for every host change, KeyPackage digest uniqueness, retired-status monotonicity, exact backlog byte accounting, grant/queue coherence, and lossless <code>exportSecureRelayStateV4</code> → <code>importSecureRelayStateV4</code> round-tripping. Result: <strong>136,467 assertions passed in ~5.1 seconds</strong>.
     </p>
 
     <h3>5.2 Real-OpenMLS Client Engine + Controller Chaos Harness (<code>test/participant-chaos.test.ts</code>)</h3>
     <p>
-      Instantiates real OpenMLS WASM sessions, <code>SecureRoomEngine</code>, <code>SecureRoomController</code>, a fault-injecting + revision-monotonicity-auditing <code>ChaosCryptoStateStore</code>, and an in-process virtual WebSocket relay backed by <code>verification/relay-conformance.ts</code> (additionally asserting zero early application sends or ordinary ACKs during backlog replay). Eight end-to-end scenarios pass (<strong>768 assertions in ~12s</strong>):
+      Instantiates real post-quantum OpenMLS <code>0.10.0</code> WASM sessions, <code>SecureRoomEngine</code>, <code>SecureRoomController</code>, a fault-injecting + revision-monotonicity-auditing <code>ChaosCryptoStateStore</code>, and an in-process virtual WebSocket relay backed by <code>verification/relay-conformance.ts</code> (additionally asserting zero early application sends or ordinary ACKs during backlog replay). Eight end-to-end scenarios pass (<strong>765 assertions in ~14.3s</strong>):
     </p>
     <ol>
       <li><strong>Storage CAS &amp; transient fault isolation</strong>: Injected storage errors and revision conflicts block outbound sends before publication; remaining peers continue encrypted chat after grant expiry.</li>
@@ -923,13 +945,34 @@
       <li><strong>Post-proof disconnect + peer snapshot reconciliation</strong>: Joiner loses socket on <code>Welcome</code> while a peer cold-restarts and survives <code>room-state-snapshot</code> with a disconnected pending admission; joiner reconnects, sends <code>join-proof</code>, gets severed before host <code>activate</code>, host activates cleanly without closing, and joiner resumes via device proof and exchanges encrypted chat.</li>
     </ol>
 
-    <h2 id="release">6. Production Release, Telemetry &amp; Gate Results</h2>
+    <h2 id="release">6. Post-Quantum Measurements, Production Release &amp; Gate Results</h2>
     <p>
-      All protocol hardening work was merged alongside Edition 15 paper updates (PR #35, <code>e7e39c1</code>), production telemetry health probes (<code>/.well-known/telemetry-health</code> with strict OTLP ACK/partial-rejection validation), observability alerting/blackbox prober configs, post-proof admission hardening &amp; CI fixes (<code>aa82ad1</code>), and the OpenMLS RustSec remediation &amp; rebuilt WASM artifacts (<code>299cccf</code>), passing 100% green across GitHub Actions (<code>Protocol induction</code> run <code>49042109062</code> and all 4 jobs of <code>Release check</code> run <code>49043734756</code>) before production redeployment to Cloudflare Workers.
+      Edition 17 upgrades Pillowfort protocol v4 cleanly to post-quantum MLS ciphersuite <code>0x0020</code> (commit <code>3b98626</code>, TLAPM <code>342a744</code> CI pin <code>f82283f</code>), passing 100% green across GitHub Actions (all 4 jobs of <code>Release check</code> run <code>51399945056</code> and <code>Protocol induction</code> run <code>51402291656</code>) before production redeployment to Cloudflare Workers.
     </p>
 
     <table>
-      <caption>Table 4. Release gate &amp; live production verification outcomes on <code>main</code>.</caption>
+      <caption>Table 3a. Measured post-quantum MLS <code>0x0020</code> wire and snapshot sizes (<code>paper/evidence/qualification-r17/pq-measurements.json</code>).</caption>
+      <thead>
+        <tr>
+          <th>Members</th>
+          <th>KeyPackage</th>
+          <th>Add Commit</th>
+          <th>Welcome</th>
+          <th>RatchetTree</th>
+          <th>Admission Bundle</th>
+          <th>Wrapped Snapshot</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>2</td><td>8,647 B</td><td>17,472 B</td><td>3,919 B</td><td>11,265 B</td><td>15,200 B</td><td>68,494 B</td></tr>
+        <tr><td>5</td><td>8,647 B</td><td>23,616 B</td><td>3,919 B</td><td>28,820 B</td><td>32,755 B</td><td>141,568 B</td></tr>
+        <tr><td>10</td><td>8,647 B</td><td>30,784 B</td><td>3,919 B</td><td>55,114 B</td><td>59,049 B</td><td>242,231 B</td></tr>
+        <tr><td>20</td><td>8,647 B</td><td>44,096 B</td><td>3,919 B</td><td>106,433 B</td><td>110,368 B (43.1% of 256 KiB cap)</td><td>434,801 B (2.6% of 16 MiB cap)</td></tr>
+      </tbody>
+    </table>
+
+    <table>
+      <caption>Table 4. Release gate &amp; live production verification outcomes on <code>main</code> (Edition 17).</caption>
       <thead>
         <tr>
           <th>Gate / Check</th>
@@ -943,67 +986,73 @@
           <td>TypeScript typecheck</td>
           <td><code>npm run typecheck</code></td>
           <td><span class="badge pass">Pass</span></td>
-          <td>0 errors across root &amp; client tsconfigs</td>
+          <td>0 errors across root, <code>client/</code>, and <code>hosted-mcp/</code> tsconfigs</td>
         </tr>
         <tr>
           <td>Main app full gate</td>
           <td><code>npm run check</code></td>
           <td><span class="badge pass">Pass</span></td>
-          <td>SEO test + all unit/worker/telemetry/e2e/games/integration suites + 27 security test files + OpenMLS verify + Vite build + catalog check</td>
+          <td>622 passing tests (SEO + 11 core suites + 27 isolated security suites) + OpenMLS verify + Vite 6.4.6 build + catalog check (65 browser / 61 hosted tools)</td>
+        </tr>
+        <tr>
+          <td>Mobile UI regression</td>
+          <td><code>bun test test/mobile.test.ts</code></td>
+          <td><span class="badge pass">Pass</span></td>
+          <td>25/25 Playwright mobile E2E scenarios passing on PQ suite <code>0x0020</code></td>
         </tr>
         <tr>
           <td>Hosted MCP full gate</td>
           <td><code>npm --prefix hosted-mcp run check</code></td>
           <td><span class="badge pass">Pass</span></td>
-          <td>Typecheck + catalog check (61 hosted tools) + 15/15 Workerd security/lifecycle tests + dry-run bundle</td>
+          <td>Typecheck + catalog check (61 hosted tools) + 15/15 Workerd security &amp; PQ encrypted-room tests + dry-run bundle (4,373.34 KiB / 993.04 KiB gzip)</td>
         </tr>
         <tr>
           <td>Relay conformance report</td>
           <td><code>PILLOWFORT_RELAY_CONFORMANCE_REPORT=... npm run check</code></td>
           <td><span class="badge pass">Pass</span></td>
-          <td>74/74 tests · 21/21 wire families · 2,179 persistable post-states · 100% conformance predicates hit</td>
+          <td>74/74 tests · 21/21 wire families · 2,179 persistable post-states · exact SHA-256 count parity across PQ cutover</td>
         </tr>
         <tr>
-          <td>Dependency &amp; RustSec audit</td>
-          <td><code>npm audit</code> · <code>cargo-audit</code> · <code>cargo test --test hpke_suite1</code></td>
+          <td>Dependency &amp; PQ provider audit</td>
+          <td><code>npm audit</code> · <code>cargo-audit</code> · <code>cargo test --test hpke_pq_suite</code></td>
           <td><span class="badge pass">Pass</span></td>
-          <td>0 npm CVEs (root, <code>client/</code>, <code>hosted-mcp/</code>); 0 RustSec vulnerabilities &amp; 0 warnings; 6/6 RFC 9180 / suite-1 tests pass; 4/4 rebuilt WASM artifacts verified</td>
+          <td>0 npm CVEs (root, <code>client/</code>, <code>hosted-mcp/</code>); 0 RustSec vulnerabilities (DB <code>6c06395c</code>; 1 informational unmaintained warning on unreachable <code>proc-macro-error2</code>); 7/7 native PQ KAT/fail-closed tests pass; 4/4 rebuilt WASM artifacts verified (<code>1,248,239</code> B)</td>
         </tr>
         <tr>
           <td>Z3 AST guards &amp; CFG boundaries</td>
           <td><code>check-protocol-guards.mjs</code> &amp; <code>check-protocol-boundaries.mjs</code></td>
           <td><span class="badge pass">Pass</span></td>
-          <td>28 guard equivalences (56 witnesses) + 1 scan; 36 publication sites + 10 negative controls rejected</td>
+          <td>28 guard equivalences (56 witnesses) + 1 scan; 36 publication sites + 10 negative controls rejected (byte-identical macOS/Linux SHA-256)</td>
         </tr>
         <tr>
           <td>TLC &amp; TLAPS</td>
           <td><code>check-protocol-models.py</code> &amp; <code>tlapm --strict --nofp</code></td>
           <td><span class="badge pass">Pass</span></td>
-          <td>68/68 TLC profiles; 8/8 TLAPS proof modules (809 obligations under Z3 4.13.3)</td>
+          <td>68/68 TLC profiles; 8/8 TLAPS proof modules (809 obligations under TLAPM <code>342a744</code> &amp; Z3 4.13.3)</td>
         </tr>
         <tr>
           <td>GitHub Actions CI (Linux)</td>
-          <td><code>Protocol induction</code> (<code>49042109062</code>) &amp; <code>Release check</code> (<code>49043734756</code>)</td>
+          <td><code>Release check</code> (<code>51399945056</code>) &amp; <code>Protocol induction</code> (<code>51402291656</code>)</td>
           <td><span class="badge pass">Pass</span></td>
-          <td>All 5 CI jobs green (<code>proofs</code>, <code>check</code>, <code>protocol-models</code>, <code>hosted-mcp</code>, <code>dependency-audit</code>); SHA-256 identical formal artifacts across macOS &amp; Linux</td>
+          <td>All 5 CI jobs green (<code>check</code>, <code>protocol-models</code>, <code>hosted-mcp</code>, <code>dependency-audit</code>, <code>proofs</code>) including all 15+ Playwright/Workerd PQ fault scenarios</td>
         </tr>
         <tr>
-          <td>Live app telemetry health</td>
-          <td><code>GET https://pillowfort.xyz/.well-known/telemetry-health</code></td>
+          <td>Live app Worker &amp; WASM</td>
+          <td><code>https://pillowfort.xyz/.well-known/telemetry-health</code> &amp; WASM asset</td>
           <td><span class="badge pass">200 OK</span></td>
-          <td><code>ok</code> · <code>cache-control: no-store</code> · Version <code>ebc65326-643e-464a-8e1b-f93bddf2d40a</code></td>
+          <td><code>ok</code> · Version <code>892e4e3d-2ed8-4194-a025-f7068690d4bb</code> · serves <code>pillowfort_openmls_bg-CF-BCpY8.wasm</code> (<code>1,248,239</code> B)</td>
         </tr>
         <tr>
           <td>Live MCP telemetry &amp; health</td>
           <td><code>GET https://mcp.pillowfort.xyz/.well-known/telemetry-health</code> &amp; <code>/health</code></td>
           <td><span class="badge pass">200 OK</span></td>
-          <td><code>ok</code> · <code>version: 2.1.1</code> · Version <code>ad315e08-3cbe-4ca1-a79c-f9c7dfca6cc6</code></td>
+          <td><code>ok</code> · <code>version: 2.1.1</code> · Version <code>03aa0c5b-a6e7-49fc-9f0f-2b8caf2435d5</code></td>
         </tr>
         <tr>
-          <td>Live marketing probe &amp; HTTPS redirect</td>
-          <td><code>https://about.pillowfort.xyz/.well-known/telemetry-health</code> &amp; <code>http://pillowfort.xyz/</code></td>
-          <td><span class="badge pass">200 / 308</span></td>
-          <td>Marketing probe live (<code>200 ok</code>); HTTP root upgrades via <code>308</code> with <code>no-store</code> &amp; <code>no-referrer</code></td>
+          <td>Live marketing probe</td>
+          <td><code>https://about.pillowfort.xyz/.well-known/telemetry-health</code></td>
+          <td><span class="badge pass">200 OK</span></td>
+          <td>Marketing probe live (<code>200 ok</code>)</td>
         </tr>
       </tbody>
     </table>

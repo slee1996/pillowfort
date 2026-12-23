@@ -167,5 +167,27 @@
       "marketing": "200 ok"
     },
     "productionFaultInjection": false
+  },
+  "edition17": {
+    "record": "evidence/qualification-r17/qualification.json",
+    "ciphersuite": "0x0020 (MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44)",
+    "releaseSource": "3b98626425187029151659ef7ea681ef7cfcb41c",
+    "proofSource": "f82283fc234068b9ebeda0e7c27c1044d8072dc2",
+    "deployedAt": "2026-12-23T18:04:51Z",
+    "ciRuns": {
+      "protocolInduction": "https://github.com/slee1996/pillowfort/actions/runs/51402291656",
+      "releaseCheck": "https://github.com/slee1996/pillowfort/actions/runs/51399945056"
+    },
+    "appVersion": "892e4e3d-2ed8-4194-a025-f7068690d4bb",
+    "hostedVersion": "03aa0c5b-a6e7-49fc-9f0f-2b8caf2435d5",
+    "openmlsWasmArtifact": "pillowfort_openmls_bg-CF-BCpY8.wasm",
+    "openmlsWasmBytes": 1248239,
+    "openmlsWasmSha256": "01875a0f36f147bdb2296386438e792281f6f887cd0d0e32f9ca3a94d21261b3",
+    "telemetryHealthProbes": {
+      "app": "200 ok",
+      "hostedMcp": "200 ok",
+      "marketing": "200 ok"
+    },
+    "productionFaultInjection": false
   }
 }

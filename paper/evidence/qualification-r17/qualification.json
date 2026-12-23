@@ -1,0 +1,144 @@
+{
+  "edition": 17,
+  "protocol": "v4 / pf-v4-cs1 / suite 0x0020 (PQ)",
+  "ciphersuite": {
+    "id": 32,
+    "hex": "0x0020",
+    "name": "MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44",
+    "kem": "X-Wing (ML-KEM-768 + X25519, draft-ietf-hpke-pq / draft-ietf-mls-pq-ciphersuites)",
+    "aead": "ChaCha20-Poly1305 (256-bit key)",
+    "hashKdf": "SHA-384 / HKDF-SHA384",
+    "signature": "FIPS 204 ML-DSA-44 (1,312-byte public keys, 2,420-byte signatures)",
+    "openmls": "0.10.0",
+    "wasmBytes": 1248239,
+    "wasmSha256": "01875a0f36f147bdb2296386438e792281f6f887cd0d0e32f9ca3a94d21261b3"
+  },
+  "runtimeSource": "3b98626425187029151659ef7ea681ef7cfcb41c",
+  "verificationSource": "f82283fc234068b9ebeda0e7c27c1044d8072dc2",
+  "previousQualification": "https://github.com/slee1996/pillowfort/blob/99a9addba22bcde8be283959175669eb49e9044e/paper/evidence/qualification-r16/qualification.json",
+  "change": "Clean single-suite post-quantum cutover of protocol v4 to MLS ciphersuite 0x0020 (decimal 32, MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44) via OpenMLS 0.10.0 (X-Wing hybrid ML-KEM-768+X25519 KEM, ChaCha20-Poly1305 AEAD, SHA-384/HKDF-SHA384, FIPS 204 ML-DSA-44 signatures across MLS credentials and v4 application/device/invitation signatures via @noble/post-quantum 0.8.1). Enabled zeroize across all PQ Rust crates, removed fluvio-wasm-timer in favor of web-time 1.1, upgraded all five vendored OpenMLS/HPKE provider crates with strict 0x0020 fail-closed narrowing, added compact 48-byte SHA-384 host-pin digests for invitation links, raised wire/snapshot bounds for 20-member PQ scaling, fixed an 8th implementation defect uncovered by participant-chaos (hedged ML-DSA-44 breaking byte-exact idempotent join retries, resolved via FIPS 204 Section 5.2 deterministic signing), remediated npm CVEs (vite 6.4.6 for GHSA-p4f5-76q4-ffq7, semver for GHSA-rfgr-cjwv-66j6; 0 vulnerabilities across root, client, hosted-mcp), re-pinned TLAPM 342a744 (809 obligations), verified 0 RustSec vulnerabilities, and redeployed both Cloudflare Workers.",
+  "ciRuns": {
+    "protocolInduction": {
+      "run": "https://github.com/slee1996/pillowfort/actions/runs/51402291656",
+      "job": "https://github.com/slee1996/pillowfort/actions/runs/51402291656/job/158824507789",
+      "headSha": "f82283fc234068b9ebeda0e7c27c1044d8072dc2",
+      "conclusion": "success"
+    },
+    "releaseCheck": {
+      "run": "https://github.com/slee1996/pillowfort/actions/runs/51399945056",
+      "headSha": "3b98626425187029151659ef7ea681ef7cfcb41c",
+      "conclusion": "success",
+      "jobs": {
+        "protocol-models": "https://github.com/slee1996/pillowfort/actions/runs/51399945056/job/158816366906",
+        "dependency-audit": "https://github.com/slee1996/pillowfort/actions/runs/51399945056/job/158816366112",
+        "hosted-mcp": "https://github.com/slee1996/pillowfort/actions/runs/51399945056/job/158816367130",
+        "check": "https://github.com/slee1996/pillowfort/actions/runs/51399945056/job/158816366669"
+      }
+    }
+  },
+  "productionDeployment": {
+    "source": "3b98626425187029151659ef7ea681ef7cfcb41c",
+    "deployedAt": "2026-12-23T18:04:51Z",
+    "application": {
+      "worker": "pillowfort",
+      "url": "https://pillowfort.xyz",
+      "versionId": "892e4e3d-2ed8-4194-a025-f7068690d4bb",
+      "wasmAsset": "pillowfort_openmls_bg-CF-BCpY8.wasm",
+      "wasmBytes": 1248239,
+      "telemetryHealth": "200 ok"
+    },
+    "hostedMcp": {
+      "worker": "pillowfort-mcp",
+      "url": "https://mcp.pillowfort.xyz/mcp",
+      "versionId": "03aa0c5b-a6e7-49fc-9f0f-2b8caf2435d5",
+      "telemetryHealth": "200 ok",
+      "health": "200 ok (version 2.1.1)"
+    },
+    "marketing": {
+      "url": "https://about.pillowfort.xyz/.well-known/telemetry-health",
+      "telemetryHealth": "200 ok"
+    }
+  },
+  "gates": {
+    "induction": {
+      "strict": true,
+      "freshFingerprints": true,
+      "modules": 8,
+      "obligations": 809,
+      "proofManager": "342a744",
+      "solver": "Native Z3 4.13.3",
+      "crossPlatformGuardsAndBoundariesSha256Match": true
+    },
+    "finiteModels": {
+      "configurations": 68,
+      "normal": 20,
+      "sensitivity": 35,
+      "reachability": 13,
+      "fullFiniteProductStates": 6544512,
+      "compositionCutoff": null
+    },
+    "sourceDecisions": {
+      "equivalences": 28,
+      "satisfiableDecisionWitnesses": 56,
+      "firstEligibleInduction": true,
+      "productionPublicationObligations": 36,
+      "negativePublicationControls": 10,
+      "crossPlatformSha256Match": true
+    },
+    "relay": {
+      "tests": 74,
+      "accepted": 2179,
+      "rejected": 40,
+      "wireFamilies": 21,
+      "fuzzRooms": 20,
+      "fuzzTransitionsPerRoom": 300,
+      "fuzzAssertions": 136467
+    },
+    "openmlsChaos": {
+      "file": "test/participant-chaos.test.ts",
+      "scenarios": 8,
+      "assertions": 765,
+      "defectsUncoveredAndFixedCumulative": 8,
+      "edition17DefectFixed": "Hedged ML-DSA-44 signing randomized memberBinding.proof across pending-join reconnects, breaking byte-exact idempotent join retry (duplicate-id); resolved via FIPS 204 Section 5.2 deterministic ML-DSA-44 signing ({ extraEntropy: false }).",
+      "scope": "In-process real post-quantum OpenMLS 0.10.0 WASM engine + controller + conformance-wrapped relay; executable evidence distinct from TLA+/TLAPS proofs."
+    },
+    "runtimeSuites": {
+      "applicationTestsPassed": 622,
+      "mobileUiTestsPassed": 25,
+      "hostedMcpTestsPassed": 15,
+      "nativePqProviderTestsPassed": 7,
+      "wasmZeroizationTestsPassed": 2,
+      "npmAuditVulnerabilities": 0
+    },
+    "rustsec": {
+      "tool": "cargo-audit 0.22.2",
+      "cargoLock": "crypto/openmls-wasm/Cargo.lock",
+      "lockfileSha256": "8ec3c686835799d2fe042c9cd5b2e444a945cce6b2e0b05a9b0614828e739ed1",
+      "advisoryDatabaseCommit": "6c06395c4661f1b5e775137d274fe4a5b7bab578",
+      "lockedPackages": 227,
+      "matchedVulnerabilities": 0,
+      "warnings": 1,
+      "warningDetail": "Informational unmaintained warning RUSTSEC-2026-0173 on unreachable optional proc-macro-error2 2.0.1 recorded by Cargo for openmls 0.10.0 weak feature edges (not compiled into the WASM target); zero advisory suppressions.",
+      "scope": "Scan against RustSec advisory-db commit 6c06395c (2026-12-23, 1,689 advisories); zero advisory suppressions."
+    }
+  },
+  "preserved": {
+    "detectorStudy": "https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r12/paper/evidence/qualification-r12/premature-succession.json",
+    "compoundFiveDeviceRun": "https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-23-r14/paper/evidence/qualification-r14/participants.json",
+    "macOsReturningGuestSupplement": "https://github.com/slee1996/pillowfort/blob/6762a94ff67faafd15338b41128e52a9dd8251e2/paper/evidence/worker-replay-supplement.json",
+    "physicalSleepMeasured": false
+  },
+  "records": {
+    "boundaries.json": "49cca2340ca12d705b11332e5c2fd9fce10897ed7d978f7902b47a1dfbd29263",
+    "guards.json": "69d0444e59ae4ded8008deed500f38f9aa9ed0a3b71bc3f0e9f09280a648f192",
+    "induction.json": "2f3c2b167d2caa0615bb6f6dd4d8b7502c7234925fb24612559cad2bd9daf3b1",
+    "linux-awake-browser.json": "5cae9af2e022b6a800695910c464f2f8bc5328cbca0e38bf540fe9a7692ac1ab",
+    "linux-awake-relay.json": "f763e95199fb0ded8d268a0a30e5b52bf226645bdcfd18b2db21661d0a4bb6e9",
+    "linux-replay-browser.json": "62473cb404ccae16429b774ed8de08c6771e0d4c3d9f4dcb9d6243da3f3b1593",
+    "linux-replay-worker.json": "6cdf41c74ed536f6ed9c30ea2f40ee625d5a88824020f13fcef005cbfbb66fcf",
+    "linux-rustsec.json": "ad2cdfd60182c8923fe8ef27f30568d266d172b2226b16c7ecd5298f3bb2e244",
+    "models.json": "4ea3f6a0cae6c50c60ef03c0b20eaadfdf052d0080e3171ab5ab0b16f57489d1",
+    "pq-measurements.json": "defee9c3f2a82024e4d6bd15afa53a35774b25e2868451146144c54bef102ed6",
+    "relay-conformance.json": "bcc1f99dbd0f6473a567d77aaa269033699a674f080e228b7b70c2ed7da6c13e"
+  }
+}

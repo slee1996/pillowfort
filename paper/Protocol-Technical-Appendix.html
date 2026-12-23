@@ -92,7 +92,8 @@
 id="pillowfort-v4-cs1-wire-contract-and-failure-semantics">Pillowfort
 v4-CS1: Wire Contract and Failure Semantics</h1>
 <div class="subtitle">
-Protocol v4 · Profile CS1 · Evidence edition 16 · 12 December 2026
+Protocol v4 · Profile CS1 · Post-Quantum Suite 0x0020 · Evidence edition
+17 · 23 December 2026
 </div>
 <p>This appendix specifies the consent-based succession profile of
 protocol v4. It separates required wire checks, endpoint persistence,
@@ -103,13 +104,15 @@ stateful relay fuzzing, real-OpenMLS client chaos tests, and browser
 measurements. Eight inductive proof modules cover the abstract safety
 machines, not all implementation behavior or the cryptography.</p>
 <p><strong>Implementation:</strong> <a
-href="https://github.com/slee1996/pillowfort/tree/299cccf686e97ae0152df2c505a3fbf24457d758"><code>299cccf6</code></a>.
+href="https://github.com/slee1996/pillowfort/tree/3b98626425187029151659ef7ea681ef7cfcb41c"><code>3b986264</code></a>
+(TLAPM pin <a
+href="https://github.com/slee1996/pillowfort/tree/f82283fc234068b9ebeda0e7c27c1044d8072dc2"><code>f82283fc</code></a>).
 The <a
 href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Verification-Matrix.md">claim-to-test
 matrix</a>, <a
 href="https://github.com/slee1996/pillowfort/blob/main/paper/Formal-State-Machine-Analysis.pdf">state-machine
 analysis</a>, <a
-href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/qualification.json">verification
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r17/qualification.json">verification
 records</a> and <a
 href="https://github.com/slee1996/pillowfort/blob/main/paper/Protocol-Verification-Hardening-Report.html">hardening
 report</a> identify tested contracts and exclusions. Historical
@@ -174,11 +177,14 @@ migration.</p>
 <h2 id="b.-encoding-identities-and-signatures">B. Encoding, identities,
 and signatures</h2>
 <p>IDs are canonical unpadded base64url encodings of 16-byte values.
-Public Ed25519 keys are 32 bytes; signatures are 64 bytes. A room
-instance is distinct from its human room code. An application event ID
-is distinct from the outer envelope message ID and from an authorization
-or grant token. Succession authorization IDs are derived as specified in
-F.2; they are not independently allocated random IDs.</p>
+Public FIPS 204 ML-DSA-44 keys are 1,312 bytes; ML-DSA-44 signatures are
+2,420 bytes (invitation/member-binding proofs use FIPS 204 Section 5.2
+deterministic signing, <code>rnd = 0^32</code>, so idempotent setup/join
+retries preserve exact frame digests). A room instance is distinct from
+its human room code. An application event ID is distinct from the outer
+envelope message ID and from an authorization or grant token. Succession
+authorization IDs are derived as specified in F.2; they are not
+independently allocated random IDs.</p>
 <h3 id="b.1-signed-application-event">B.1 Signed application event</h3>
 <p>The unsigned object has <strong>exactly</strong> these fields:</p>
 <table>
@@ -232,14 +238,15 @@ characters backslash and zero. Canonical JSON sorts object keys,
 preserves array order, rejects negative zero/non-finite numbers,
 requires NFC strings and valid Unicode, and rejects unknown/non-data
 properties. The supported subset is bounded to depth 16 and 8,192
-encoding nodes; application events are at most 60 KiB. Ed25519
-verification disables ZIP-215 permissive behavior. A valid signature is
+encoding nodes; application events are at most 60 KiB. Verification
+enforces exact canonical 1,312-byte ML-DSA-44 public keys and 2,420-byte
+signatures before executing FIPS 204 verification. A valid signature is
 necessary, not sufficient, for an authorized transition.</p>
 <h3 id="b.2-invitationmember-binding-and-resume">B.2 Invitation/member
 binding and resume</h3>
 <p>The invitation-authentication key signs UTF-8 JSON of this ordered
 array:</p>
-<pre><code>[&quot;pillowfort:secure-room-member-binding:v4&quot;, 4, 1,
+<pre><code>[&quot;pillowfort:secure-room-member-binding:v4&quot;, 4, 32,
  mode, roomId, roomInstance, deviceId, admissionId,
  signaturePublicKey, keyPackageDigest]</code></pre>
 <p><code>mode</code> is <code>founder</code> or <code>admission</code>.
@@ -248,7 +255,7 @@ bytes, encoded as canonical base64url. The immutable binding is checked
 against the actual KeyPackage and authenticated MLS credential;
 possessing an invitation is not host approval.</p>
 <p>A retained device proves resume with its device signing key over:</p>
-<pre><code>[&quot;pillowfort:secure-device-resume:v4&quot;, 4, 1,
+<pre><code>[&quot;pillowfort:secure-device-resume:v4&quot;, 4, 32,
  roomId, roomInstance, deviceId, connectionId, requestId, challenge]</code></pre>
 <p>The server challenge is 32 random bytes. Invitation-key
 authentication cannot replace this proof for an established device.</p>
@@ -261,13 +268,17 @@ that name. Neither the name nor the invitation restores the old device
 or its chat history.</p>
 <h2 id="c.-ordered-frames-and-relay-decisions">C. Ordered frames and
 relay decisions</h2>
-<p>An envelope has exactly <code>v</code>, <code>suite</code>,
+<p>An envelope has exactly <code>v</code>, <code>suite</code>
+(<code>32</code>, i.e., <code>0x0020</code>
+<code>MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44</code>),
 <code>roomInstance</code>, <code>messageId</code>, <code>route</code>,
 <code>payload</code>, plus <code>to</code> only for device routing.
-<code>payload</code> is a complete MLS wire message, or the specified
-Welcome/tree admission bundle. The relay payload bound is 64 KiB; the
-complete WebSocket frame bound is 96 KiB.</p>
-<p>A wire grant contains <code>v:4</code>, <code>suite:1</code>,
+<code>payload</code> is a complete MLS wire message (up to 128 KiB), or
+the specified Welcome/tree admission bundle (up to 256 KiB). The relay
+payload bound is 256 KiB; the complete WebSocket frame bound is 384 KiB
+(per-device backlog 512 KiB; persisted relay state 8 MiB; wrapped client
+MLS snapshot 16 MiB).</p>
+<p>A wire grant contains <code>v:4</code>, <code>suite:32</code>,
 <code>roomInstance</code>, <code>requestId</code>, <code>tokenId</code>,
 <code>deviceId</code>, <code>logicalOrder</code>, and
 <code>expiresAt</code>. The relay additionally binds the grant to the
@@ -461,18 +472,22 @@ same artifact, never silently replace it</td>
 </table>
 <p>After a handoff, an admitted member can export a new private link.
 Its fragment adds
-<code>host=&lt;roomInstance&gt;.&lt;deviceId&gt;.&lt;signaturePublicKey&gt;</code>
-(canonical unpadded base64url; 16, 16 and 32 bytes). The sharer reads
-the current host from settled signed room state and its credential from
-the MLS roster. Without this field a new join trusts only the
+<code>host=&lt;roomInstance&gt;.&lt;deviceId&gt;.&lt;signaturePublicKeyDigest&gt;</code>
+(canonical unpadded base64url; 16, 16 and 48 bytes — 110 characters
+total), where <code>&lt;signaturePublicKeyDigest&gt;</code> is
+<code>SHA-384("pillowfort:secure-host-pin:v4\0" || signaturePublicKeyBytes)</code>
+over the 1,312-byte ML-DSA-44 public key. The sharer reads the current
+host from settled signed room state and its credential from the MLS
+roster. Without this field a new join trusts only the
 invitation-authorized founder. With it the joiner retains the exact pin
 with its encrypted KeyPackage, still verifies the founder binding, and
-checks the pinned device and key against the Welcome roster and signed
-bootstrap sender. It never learns its trust anchor from the relay. The
-optional <code>join.expectedHostId</code> lets the relay refuse an
-obsolete link before Add (<code>invitation-host-changed</code>); it is a
-routing guard, not proof of authority. An existing admitted device
-resumes with its own identity, not a new invitation.</p>
+checks the pinned device and SHA-384 key digest against the Welcome
+roster and signed bootstrap sender. It never learns its trust anchor
+from the relay. The optional <code>join.expectedHostId</code> lets the
+relay refuse an obsolete link before Add
+(<code>invitation-host-changed</code>); it is a routing guard, not proof
+of authority. An existing admitted device resumes with its own identity,
+not a new invitation.</p>
 <p>The first-party host approval window is 180 seconds; relay admission
 expires at 185 seconds from joining. Delay consumes the five-second
 completion margin. Expiry does not authorize reuse of the old approval,
@@ -1119,16 +1134,16 @@ one previously untried rank; changing connectivity can affect the next
 offer, but cannot make an attempted rank fresh under the same
 policy.</p>
 <p>The <a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/verification/README.md">coordination
+href="https://github.com/slee1996/pillowfort/blob/f82283fc234068b9ebeda0e7c27c1044d8072dc2/verification/README.md">coordination
 analysis</a> checks eight TLAPS inductive modules (809 obligations under
-TLAPM <code>3d9a552</code> and native Z3 4.13.3, covering M1–M4,
+TLAPM <code>342a744</code> and native Z3 4.13.3, covering M1–M4,
 <code>RepeatedResume</code>, <code>ResumeAcrossSuccession</code>,
 <code>ReconnectRace</code>, and <code>Coordination</code>) across
 arbitrary finite rank and socket bounds. The <a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/scripts/check-protocol-guards.mjs">source
+href="https://github.com/slee1996/pillowfort/blob/3b98626425187029151659ef7ea681ef7cfcb41c/scripts/check-protocol-guards.mjs">source
 guard check</a> verifies 28 shipped scalar predicates (56 non-vacuity
 witnesses) plus the ordered first-eligible scan. The <a
-href="https://github.com/slee1996/pillowfort/blob/299cccf686e97ae0152df2c505a3fbf24457d758/scripts/check-protocol-boundaries.mjs">publication-path
+href="https://github.com/slee1996/pillowfort/blob/3b98626425187029151659ef7ea681ef7cfcb41c/scripts/check-protocol-boundaries.mjs">publication-path
 check</a> verifies 36 concrete commit/receipt obligations across
 <code>src/room.ts</code>,
 <code>src/participant/secureRoomController.ts</code>,
@@ -1140,95 +1155,118 @@ latter. These source checks do not assume that observing a frame proves
 its peer has committed anything.</p>
 <h2 id="h.-reproduction-and-measurement-interpretation">H. Reproduction
 and measurement interpretation</h2>
-<h3 id="h.0-current-release-qualification-edition-16">H.0 Current
-release qualification (edition 16)</h3>
-<p><strong>Edition 16 verification &amp; runtime
-(<code>299cccf6</code>).</strong> The <a
-href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r16/qualification.json">edition
-16 verification record</a> links the cross-platform Linux CI runs (<a
-href="https://github.com/slee1996/pillowfort/actions/runs/49042109062"><code>Protocol induction</code>
-<code>49042109062</code></a> at <code>aa82ad11</code> and <a
-href="https://github.com/slee1996/pillowfort/actions/runs/49043734756"><code>Release check</code>
-<code>49043734756</code></a> at <code>299cccf6</code>) with fresh local
+<h3
+id="h.0-current-release-qualification-edition-17-post-quantum-mls-0x0020">H.0
+Current release qualification (edition 17 — Post-Quantum MLS
+<code>0x0020</code>)</h3>
+<p><strong>Edition 17 post-quantum cutover &amp; verification
+(<code>3b986264</code> / <code>f82283fc</code>).</strong> Protocol v4
+cleanly cuts over to MLS ciphersuite <code>0x0020</code> (decimal
+<code>32</code>,
+<code>MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44</code> via
+OpenMLS <code>0.10.0</code>) with zero classical suite-1 fallback. The
+<a
+href="https://github.com/slee1996/pillowfort/blob/main/paper/evidence/qualification-r17/qualification.json">edition
+17 verification record</a> links the green Linux CI runs (<a
+href="https://github.com/slee1996/pillowfort/actions/runs/51399945056"><code>Release check</code>
+<code>51399945056</code></a> at <code>3b986264</code> and <a
+href="https://github.com/slee1996/pillowfort/actions/runs/51402291656"><code>Protocol induction</code>
+<code>51402291656</code></a> at <code>f82283fc</code>) with fresh local
 macOS arm64 verification. Across both platforms,
-<code>induction.json</code>, <code>guards.json</code>,
-<code>boundaries.json</code>, and all 29 SMT-LIB2 formulas match
-byte-for-byte by SHA-256. The production Workers deployed from
-<code>299cccf6</code> are <code>pillowfort</code>
-(<code>ebc65326-643e-464a-8e1b-f93bddf2d40a</code>) and
-<code>pillowfort-mcp</code>
-(<code>ad315e08-3cbe-4ca1-a79c-f9c7dfca6cc6</code>), with live
+<code>guards.json</code> (<code>69d0444e...</code>) and
+<code>boundaries.json</code> (<code>49cca234...</code>) match
+byte-for-byte by SHA-256, and <code>relay-conformance.json</code>
+(<code>bcc1f99d...</code>) preserves exact transition counts across the
+PQ suite cutover. The production Workers deployed from
+<code>3b986264</code> are <code>pillowfort</code>
+(<code>892e4e3d-2ed8-4194-a025-f7068690d4bb</code>, serving the
+<code>1,248,239</code>-byte PQ WASM artifact
+<code>pillowfort_openmls_bg-CF-BCpY8.wasm</code>, SHA-256
+<code>01875a0f...</code>) and <code>pillowfort-mcp</code>
+(<code>03aa0c5b-a6e7-49fc-9f0f-2b8caf2435d5</code>), with live
 <code>200 ok</code> on <code>/.well-known/telemetry-health</code>.</p>
+<p><strong>Measured post-quantum scaling
+(<code>pq-measurements.json</code>).</strong> On the shipped OpenMLS
+<code>0.10.0</code> WASM build (<code>3b986264</code>): a KeyPackage is
+<code>8,647</code> B; a padded application message is <code>3,134</code>
+B; a 20-member <code>Add</code> commit is <code>44,096</code> B; a
+20-member <code>Self-Update</code> commit is <code>36,928</code> B; a
+20-member <code>Welcome</code> is <code>3,919</code> B; a 20-member
+<code>RatchetTree</code> is <code>106,433</code> B; a 20-member
+<code>AdmissionBundle</code> is <code>110,368</code> B
+(<code>43.1%</code> of the <code>256 KiB</code> relay cap); and a
+20-member wrapped <code>MlsSession</code> snapshot is
+<code>434,801</code> B (<code>2.6%</code> of the <code>16 MiB</code>
+snapshot cap). Full 20-member setup plus 190 pairwise commit receptions
+completed in <code>3,156 ms</code>, and
+<code>test/openmls-wasm-zeroization.test.ts</code> confirmed
+<code>0</code> leaked prior-epoch linear-memory windows after a PQ
+X-Wing <code>self_update</code>.</p>
 <p><strong>Stateful relay fuzzer and real-OpenMLS client chaos.</strong>
 Two deterministic suites run inside <code>npm run check</code>
 (<code>scripts/run-security-tests.mjs</code>):
 <code>test/relay-conformance-fuzz.test.ts</code> drives 20 seeded
 adversarial rooms of 300 transitions each through
-<code>verification/relay-conformance.ts</code> with real Ed25519 keys
-(136,467 assertions), and <code>test/participant-chaos.test.ts</code>
-drives the shipped OpenMLS WASM <code>SecureRoomEngine</code> and
-<code>SecureRoomController</code> through 8 end-to-end fault scenarios
-(768 assertions) covering storage CAS faults, dropped sender results and
-ACKs, double consecutive host succession with mid-replay socket cuts,
-abandoned post-Add zombie removal, superseded <code>backlog-end</code>
-recovery, and mid-admission joiner disconnects before and after
-<code>join-proof</code>. Those chaos tests uncovered seven real
-implementation defects (recorded in
-<code>Protocol-Verification-Matrix.md</code> and
-<code>Protocol-Verification-Hardening-Report.html</code>), all fixed and
-regression-tested at <code>299cccf6</code>.</p>
+<code>verification/relay-conformance.ts</code> with real FIPS 204
+ML-DSA-44 keys (<code>@noble/post-quantum</code> 0.8.1; 136,467
+assertions), and <code>test/participant-chaos.test.ts</code> drives the
+shipped PQ OpenMLS <code>0.10.0</code> WASM
+<code>SecureRoomEngine</code> and <code>SecureRoomController</code>
+through 8 end-to-end fault scenarios (765 assertions). Cumulatively
+across editions 16 and 17, those chaos tests uncovered eight real
+implementation defects — including an 8th defect caught during the PQ
+cutover (hedged ML-DSA-44 signing randomizing
+<code>memberBinding.proof</code> on Welcome-drop reconnect and breaking
+idempotent <code>join</code> retries, fixed via FIPS 204 Section 5.2
+deterministic signing <code>{ extraEntropy: false }</code>) — all
+recorded in <code>Protocol-Verification-Matrix.md</code> and
+<code>Protocol-Verification-Hardening-Report.html</code>.</p>
 <p><strong>Returning guest &amp; awake control.</strong> Re-verified on
 Linux CI (<a
-href="https://github.com/slee1996/pillowfort/actions/runs/49043734756"><code>49043734756</code></a>)
-against the rebuilt <code>299cccf6</code> runtime alongside the original
-edition 15 <a
+href="https://github.com/slee1996/pillowfort/actions/runs/51399945056"><code>51399945056</code></a>)
+against the full post-quantum <code>3b986264</code> runtime alongside
+the original edition 15 <a
 href="https://github.com/slee1996/pillowfort/blob/6762a94ff67faafd15338b41128e52a9dd8251e2/paper/evidence/worker-replay-supplement.json">macOS
-observations</a> and <a
-href="https://github.com/slee1996/pillowfort/actions/runs/45293539952">edition
-15 Linux run</a>. Each run used four enrolled devices and a private
-relay. The first successor committed its own policy before the Worker
-was evicted. A new Worker instance recovered that policy; both instances
-recorded the same guest as disconnected at their respective transfers.
-On return, the guest matched each replayed acceptance to the original
-event, signer, policy, and authorization. With its current
-acknowledgment withheld, it received chat, retained its draft, and
-emitted no ordinary message. A single explicit retry after release
-reached the new host once. In the awake control on Linux
-(<code>299cccf6</code>), all 11 sampled messages were displayed with
-zero succession offers; no machine slept.</p>
-<p><strong>Dependency and RustSec remediation.</strong> Locked npm
-dependencies report <code>0 vulnerabilities</code> under
+observations</a>. On return after two host transfers and Worker
+eviction, the offline guest verified both ML-DSA-44 acceptances,
+recovered the final roster, retained its draft until the matching
+receipt, and delivered one copy on explicit retry. In the awake control
+on Linux (<code>3b986264</code>), all 10 sampled PQ messages were
+displayed (<code>75–187 ms</code>) with zero succession offers; no
+machine slept.</p>
+<p><strong>Dependency and RustSec audits.</strong> Locked npm
+dependencies report <strong>0 vulnerabilities</strong> under
 <code>npm audit --package-lock-only --audit-level=moderate</code> across
-root, <code>client/</code>, and <code>hosted-mcp/</code>
-(<code>wrangler</code> 4.173.1). On both macOS and Linux CI
-(<code>49043734756</code>), <code>cargo-audit</code> 0.22.2 matched
-<strong>0 vulnerabilities and 0 warnings</strong> among the 120 locked
-packages in <code>crypto/openmls-wasm/Cargo.lock</code> against <a
-href="https://github.com/RustSec/advisory-db/commit/9af89d8dc6de67777f9d58b78106c8add835ea2b">RustSec
-database <code>9af89d8d</code></a> (2026-12-11, 1,641 advisories), after
-upgrading <code>serde_json</code> to <code>1.0.157</code>
-(<code>RUSTSEC-2026-0649</code>, <code>-0650</code>,
-<code>-0659</code>), refreshing yanked <code>serde</code>
-(<code>1.0.230</code>) and <code>pin-project-lite</code>
-(<code>0.2.19</code>), upgrading the three suite-1 vendor crates to
-<code>ed25519-dalek</code> 3.0.0 and <code>x25519-dalek</code> 3.0.0
-(<code>curve25519-dalek</code> 5.1.0 for <code>RUSTSEC-2026-0620</code>)
-with zero advisory suppressions, rebuilding the pinned browser WASM
-artifact under Rust 1.94.1 and <code>wasm-bindgen</code> 0.2.120, and
-verifying all 6 RFC 9180 / suite-1 native provider tests. A later
-advisory database can change future scan results; dependency audits do
-not prove the protocol or cryptographic implementation.</p>
-<p>To reproduce edition 16 from <a
-href="https://github.com/slee1996/pillowfort/tree/299cccf686e97ae0152df2c505a3fbf24457d758"><code>299cccf6</code></a>,
-install the locked dependencies in root, <code>client</code>, and
-<code>hosted-mcp</code> plus Playwright Chromium, set <code>OUT</code>
-to a fresh output directory, and run:</p>
+root, <code>client/</code>, and <code>hosted-mcp/</code> (including
+<code>vite</code> 6.4.6 for <code>GHSA-p4f5-76q4-ffq7</code> and
+<code>semver</code> for <code>GHSA-rfgr-cjwv-66j6</code>). On both macOS
+and Linux CI (<code>51399945056</code>), <code>cargo-audit</code> 0.22.2
+matched <strong>0 vulnerabilities</strong> among the 227 locked packages
+in <code>crypto/openmls-wasm/Cargo.lock</code> against <a
+href="https://github.com/RustSec/advisory-db/commit/6c06395c4661f1b5e775137d274fe4a5b7bab578">RustSec
+database <code>6c06395c</code></a> (2026-12-23, 1,689 advisories), with
+one informational unmaintained warning (<code>RUSTSEC-2026-0173</code>
+on unreachable optional <code>proc-macro-error2</code> 2.0.1 recorded by
+Cargo for <code>openmls 0.10.0</code> weak feature edges, not compiled
+into WASM) reported transparently with zero suppressions. All 7 native
+PQ provider tests (<code>tests/hpke_pq_suite.rs</code>: CFRG X-Wing
+draft-06 KAT vector 0, OpenSSL SHAKE256 <code>DeriveKeyPair</code>, FIPS
+204 ML-DSA-44 cross-impl, and non-<code>0x0020</code> fail-closed
+rejection) pass under pinned Rust 1.94.1 and <code>wasm-bindgen</code>
+0.2.120.</p>
+<p>To reproduce edition 17 from <a
+href="https://github.com/slee1996/pillowfort/tree/3b98626425187029151659ef7ea681ef7cfcb41c"><code>3b986264</code></a>
+(and <a
+href="https://github.com/slee1996/pillowfort/tree/f82283fc234068b9ebeda0e7c27c1044d8072dc2"><code>f82283fc</code></a>
+for TLAPM <code>342a744</code>), install the locked dependencies in
+root, <code>client</code>, and <code>hosted-mcp</code> plus Playwright
+Chromium, set <code>OUT</code> to a fresh output directory, and run:</p>
 <div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="va">PILLOWFORT_RELAY_CONFORMANCE_REPORT</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/relay-conformance.json&quot;</span> <span class="ex">npm</span> run check</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">npm</span> <span class="at">--prefix</span> hosted-mcp run check</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="ex">npm</span> audit <span class="at">--package-lock-only</span> <span class="at">--audit-level</span><span class="op">=</span>moderate</span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="ex">npm</span> <span class="at">--prefix</span> client audit <span class="at">--package-lock-only</span> <span class="at">--audit-level</span><span class="op">=</span>moderate</span>
 <span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="ex">npm</span> <span class="at">--prefix</span> hosted-mcp audit <span class="at">--package-lock-only</span> <span class="at">--audit-level</span><span class="op">=</span>moderate</span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> +1.94.1 test <span class="at">--locked</span> <span class="at">--manifest-path</span> crypto/openmls-wasm/Cargo.toml <span class="at">--test</span> hpke_suite1</span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> +1.94.1 test <span class="at">--locked</span> <span class="at">--manifest-path</span> crypto/openmls-wasm/Cargo.toml <span class="at">--test</span> hpke_pq_suite</span>
 <span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> audit <span class="at">--file</span> crypto/openmls-wasm/Cargo.lock <span class="at">--json</span></span>
 <span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-protocol-models.py <span class="at">--jar</span> /path/to/tla2tools.jar <span class="at">--output</span> <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/models&quot;</span></span>
 <span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check-protocol-proofs.py <span class="at">--tlapm</span> /path/to/tlapm <span class="at">--output</span> <span class="st">&quot;</span><span class="va">$OUT</span><span class="st">/induction&quot;</span></span>

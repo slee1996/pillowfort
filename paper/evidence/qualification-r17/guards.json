@@ -1,0 +1,339 @@
+{
+  "loops": [
+    {
+      "label": "M4-first-eligible-scan",
+      "source": "src/secureRelayV4.ts",
+      "line": 3051,
+      "verdicts": [
+        "unsat",
+        "unsat",
+        "unsat",
+        "unsat",
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "4504d16cafe22b5da905b50410166a5f4e3ef0c3d27c3481a115498b66901209"
+    }
+  ],
+  "method": "TypeScript AST decision equivalence; unsatisfiable disagreement and positive/negative satisfiable witnesses for each expression.",
+  "scope": "Local guards on parsed inputs. No proof of caller reachability, cryptographic validity, all mutation sites or full TypeScript refinement.",
+  "typescript": "5.9.3",
+  "z3": "Z3 version 4.13.3 - 64 bit",
+  "sources": {
+    "src/secureRelayV4.ts": "4395f402b403a955b08835ea86dd575b6b9a8bed95d37b81e344b5b9e99a8e54",
+    "src/participant/secureRoomController.ts": "f1739b4e4e17f8aa75386732521e4769e0429c3fed4d866bc658bda8d89906ad",
+    "src/secureGameReducer.ts": "4c75b7501ebdaa6ee7628f84091721990e079fc10c6700a8295cf0d3ce4e224f",
+    "src/hostPathWatch.ts": "7eef39c4c341a608beb8e29b336f3b2b87eccca7e61c9aae647bd503f98b85cd"
+  },
+  "results": [
+    {
+      "label": "M1-exact-grant",
+      "source": "src/secureRelayV4.ts",
+      "line": 2778,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "d2053f0876f223afd45211f8f9b66acf28b29ee3e6d7d9e15506f89ad957ef42"
+    },
+    {
+      "label": "M1-commit-grant-binding",
+      "source": "src/secureRelayV4.ts",
+      "line": 3596,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "ef2d4ae9be4d117541845878544f1d57588097680312fabc4eaad2885775ad88"
+    },
+    {
+      "label": "M1-commit-grant-expiry",
+      "source": "src/secureRelayV4.ts",
+      "line": 3598,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "c73f40913e8eae7fdfcbbbbf306832bba02e27640aa11ce03302d259b4571991"
+    },
+    {
+      "label": "M1-bootstrap-grant-binding",
+      "source": "src/secureRelayV4.ts",
+      "line": 3705,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "ef2d4ae9be4d117541845878544f1d57588097680312fabc4eaad2885775ad88"
+    },
+    {
+      "label": "M1-bootstrap-grant-expiry",
+      "source": "src/secureRelayV4.ts",
+      "line": 3707,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "c73f40913e8eae7fdfcbbbbf306832bba02e27640aa11ce03302d259b4571991"
+    },
+    {
+      "label": "M1-application-grant-binding",
+      "source": "src/secureRelayV4.ts",
+      "line": 3788,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "ef2d4ae9be4d117541845878544f1d57588097680312fabc4eaad2885775ad88"
+    },
+    {
+      "label": "M1-application-grant-expiry",
+      "source": "src/secureRelayV4.ts",
+      "line": 3790,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "c73f40913e8eae7fdfcbbbbf306832bba02e27640aa11ce03302d259b4571991"
+    },
+    {
+      "label": "M2-join-proof-binding",
+      "source": "src/secureRelayV4.ts",
+      "line": 3761,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "01cee0a40b726e0fb378cc928dd721b4001b1289922747968b4b19a57e1daa56"
+    },
+    {
+      "label": "M2-join-proof-expiry",
+      "source": "src/secureRelayV4.ts",
+      "line": 3768,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "c73f40913e8eae7fdfcbbbbf306832bba02e27640aa11ce03302d259b4571991"
+    },
+    {
+      "label": "M1-application-preview-readiness",
+      "source": "src/secureRelayV4.ts",
+      "line": 3809,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "b103aa46e41efe6b71ba29697203221257f0efe99f825d0b3ef9fecf8579801f"
+    },
+    {
+      "label": "M1-commit-preview-readiness",
+      "source": "src/secureRelayV4.ts",
+      "line": 3627,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "463ed8321fe79972e93c430f8dba6df560b78ef5787ad3bbfc5178fc80d53551"
+    },
+    {
+      "label": "M4-host-transfer-authorization",
+      "source": "src/secureRelayV4.ts",
+      "line": 3813,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "d223c1430fde91a9a8fa57de5af4b6d984b112bb0eb9e61f2888a9f7af21154e"
+    },
+    {
+      "label": "M4-succession-sidecar-binding",
+      "source": "src/secureRelayV4.ts",
+      "line": 3836,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "9e3b0567f41fea14a2c7d1b2228f41c9c3a471065cd117ce1523b982f0f57f77"
+    },
+    {
+      "label": "M3-relay-resume-phase",
+      "source": "src/secureRelayV4.ts",
+      "line": 3985,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "5ad15b771212060df49b6efec9f9ba108c4f61fdabaa7508d9678077b7eed2a1"
+    },
+    {
+      "label": "M3-relay-resume-terminator",
+      "source": "src/secureRelayV4.ts",
+      "line": 3993,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "9a5b354ebba1747e05ec73f1b0a045d8b61fbc036888b266de6fda811a4f8199"
+    },
+    {
+      "label": "M2-activation-proof",
+      "source": "src/secureRelayV4.ts",
+      "line": 4131,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "d8ac670e2fa30ae273c564c98860f5bba078b079d6da6cc29bd18df77f306381"
+    },
+    {
+      "label": "M3-resume-eligibility",
+      "source": "src/secureRelayV4.ts",
+      "line": 3479,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "3a1008aaf1b3d98f52c3d4df932d6c96bb4d2ebd7c169f1de4fcff87a4c1cfc8"
+    },
+    {
+      "label": "M3-participant-completion-receipt",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 2008,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "03378e348307db3432ecc85f440355043288394a03da6b03a16b254b7018c0b6"
+    },
+    {
+      "label": "M4-ranked-candidate",
+      "source": "src/secureRelayV4.ts",
+      "line": 3053,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "3faf6e4834f3639cd3c429affa991a4affd4ba8792240513757509af94f314b1"
+    },
+    {
+      "label": "M4-tenure-policy",
+      "source": "src/secureRelayV4.ts",
+      "line": 3050,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "462cd81afb40202489809dd5095265a657fbadbd93cdf33ba9d4b928f27f98b7"
+    },
+    {
+      "label": "M4-relay-authorization",
+      "source": "src/secureRelayV4.ts",
+      "line": 3567,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "8522ab3f39e28b3600be963a2df504508a277043b7f349508ce08650f9dc02c1"
+    },
+    {
+      "label": "M4-verified-sidecar",
+      "source": "src/secureRelayV4.ts",
+      "line": 3826,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "b637f9940f26e77d2c00a5c719b3b8fbb7f074b04ba452391b685d420f2fdbda"
+    },
+    {
+      "label": "M4-relay-acceptance",
+      "source": "src/secureRelayV4.ts",
+      "line": 3862,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "17d22fdf7411cfbdb7c94b1ffeb78791b457df793ecd4c2c0d65656dfe5cba56"
+    },
+    {
+      "label": "M4-peer-policy-binding",
+      "source": "src/secureGameReducer.ts",
+      "line": 963,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "66190e0bf5a15459e68cc57b9c733b283d66a6f32f9753d076ee41a7e28342bb"
+    },
+    {
+      "label": "M4-current-probe",
+      "source": "src/hostPathWatch.ts",
+      "line": 51,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "fd8143e5ec8b4172cc2ec7b5c3d1caef607e07cf09ef4c0bb99859263fd0af07"
+    },
+    {
+      "label": "M4-author-policy-list",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 3359,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "484c086b52a4b24cb7221cab2e6a4ddea691ca61bffaa7b85c58aafd6e1f03f9"
+    },
+    {
+      "label": "M4-receiver-policy-list",
+      "source": "src/secureGameReducer.ts",
+      "line": 954,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "484c086b52a4b24cb7221cab2e6a4ddea691ca61bffaa7b85c58aafd6e1f03f9"
+    },
+    {
+      "label": "M4-exact-signed-list",
+      "source": "src/secureGameReducer.ts",
+      "line": 956,
+      "verdicts": [
+        "unsat",
+        "sat",
+        "sat"
+      ],
+      "formulaSha256": "d478972bbf31a66ed0e3d4e1aa3ca2c1356912db88f658b4a3aa855a621a6e3f"
+    }
+  ]
+}

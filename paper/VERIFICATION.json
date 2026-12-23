@@ -1,30 +1,32 @@
 {
-  "schemaVersion": 6,
-  "edition": 16,
+  "schemaVersion": 7,
+  "edition": 17,
   "profile": "pf-v4-cs1",
-  "implementation": "299cccf686e97ae0152df2c505a3fbf24457d758",
-  "verificationSource": "aa82ad11c43e4c3c81912402d27d767941751177",
+  "ciphersuite": "0x0020 (MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44)",
+  "implementation": "3b98626425187029151659ef7ea681ef7cfcb41c",
+  "verificationSource": "f82283fc234068b9ebeda0e7c27c1044d8072dc2",
   "ciRuns": {
-    "protocolInduction": "https://github.com/slee1996/pillowfort/actions/runs/49042109062",
-    "releaseCheck": "https://github.com/slee1996/pillowfort/actions/runs/49043734756"
+    "protocolInduction": "https://github.com/slee1996/pillowfort/actions/runs/51402291656",
+    "releaseCheck": "https://github.com/slee1996/pillowfort/actions/runs/51399945056"
   },
-  "qualification": "evidence/qualification-r16/qualification.json",
+  "qualification": "evidence/qualification-r17/qualification.json",
   "records": {
-    "boundaries.json": "0937238a92f2cedc3739e67b1e6122338dfc5a2b7be353f9291acc011d793ef7",
-    "guards.json": "a39d85ee197370173d2207b317aae9e71add35d633852631134ec52249a1690d",
-    "induction.json": "67639ac3653e4b6701b86c67ee31db92b06504e81eae39b49fc07cad0af0ce1d",
-    "linux-awake-browser.json": "91fea235b864e51c9b5b9132b6de8673edb15f8e6cc4cc9da497fd7624c3418e",
-    "linux-awake-relay.json": "97908c4747dfa6faad1c91fed98345c24e6795d77bcc3af7eeb89c3d7ba9f9fb",
-    "linux-replay-browser.json": "be46603ae6acd5a94785532990894ebab0ea00cb8ee1ad9f42bceab73d827956",
+    "boundaries.json": "49cca2340ca12d705b11332e5c2fd9fce10897ed7d978f7902b47a1dfbd29263",
+    "guards.json": "69d0444e59ae4ded8008deed500f38f9aa9ed0a3b71bc3f0e9f09280a648f192",
+    "induction.json": "2f3c2b167d2caa0615bb6f6dd4d8b7502c7234925fb24612559cad2bd9daf3b1",
+    "linux-awake-browser.json": "5cae9af2e022b6a800695910c464f2f8bc5328cbca0e38bf540fe9a7692ac1ab",
+    "linux-awake-relay.json": "f763e95199fb0ded8d268a0a30e5b52bf226645bdcfd18b2db21661d0a4bb6e9",
+    "linux-replay-browser.json": "62473cb404ccae16429b774ed8de08c6771e0d4c3d9f4dcb9d6243da3f3b1593",
     "linux-replay-worker.json": "6cdf41c74ed536f6ed9c30ea2f40ee625d5a88824020f13fcef005cbfbb66fcf",
-    "linux-rustsec.json": "7bec21e1d6a369f638ad3775516634eb1020747414257c6b6bfdea3295c2e426",
+    "linux-rustsec.json": "ad2cdfd60182c8923fe8ef27f30568d266d172b2226b16c7ecd5298f3bb2e244",
     "models.json": "4ea3f6a0cae6c50c60ef03c0b20eaadfdf052d0080e3171ab5ab0b16f57489d1",
+    "pq-measurements.json": "defee9c3f2a82024e4d6bd15afa53a35774b25e2868451146144c54bef102ed6",
     "relay-conformance.json": "bcc1f99dbd0f6473a567d77aaa269033699a674f080e228b7b70c2ed7da6c13e",
-    "qualification.json": "c9a195307b1eee1227adb4de692b007f290f4cd4be5971290ffa870e891ba325"
+    "qualification.json": "ca82a8eb367dfa68fc13394e7476df64f52340f2a01ad16e5fc547cee30e9948"
   },
   "previousEdition": {
-    "tag": "protocol-v4-cs1-evidence-2026-11-24-r15",
-    "manifest": "https://github.com/slee1996/pillowfort/blob/protocol-v4-cs1-evidence-2026-11-24-r15/paper/VERIFICATION.json",
-    "bundle": "Pillowfort-Protocol-v4-CS1-R15.zip"
+    "commit": "99a9addba22bcde8be283959175669eb49e9044e",
+    "manifest": "https://github.com/slee1996/pillowfort/blob/99a9addba22bcde8be283959175669eb49e9044e/paper/VERIFICATION.json",
+    "qualification": "https://github.com/slee1996/pillowfort/blob/99a9addba22bcde8be283959175669eb49e9044e/paper/evidence/qualification-r16/qualification.json"
   }
 }

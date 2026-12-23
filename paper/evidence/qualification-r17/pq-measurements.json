@@ -1,0 +1,42 @@
+{
+  "ciphersuite": "MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44",
+  "ciphersuiteId": 32,
+  "ciphersuiteHex": "0x0020",
+  "wasmBytes": 1248239,
+  "founderSnapshotBytes": 40960,
+  "n2": {
+    "keyPackageBytes": 8647,
+    "addCommitBytes": 17472,
+    "welcomeBytes": 3919,
+    "ratchetTreeBytes": 11265,
+    "admissionBundleBytes": 15200,
+    "hostSnapshotBytes": 68494
+  },
+  "n5": {
+    "keyPackageBytes": 8647,
+    "addCommitBytes": 23616,
+    "welcomeBytes": 3919,
+    "ratchetTreeBytes": 28820,
+    "admissionBundleBytes": 32755,
+    "hostSnapshotBytes": 141568
+  },
+  "n10": {
+    "keyPackageBytes": 8647,
+    "addCommitBytes": 30784,
+    "welcomeBytes": 3919,
+    "ratchetTreeBytes": 55114,
+    "admissionBundleBytes": 59049,
+    "hostSnapshotBytes": 242231
+  },
+  "n20": {
+    "keyPackageBytes": 8647,
+    "addCommitBytes": 44096,
+    "welcomeBytes": 3919,
+    "ratchetTreeBytes": 106433,
+    "admissionBundleBytes": 110368,
+    "hostSnapshotBytes": 434801
+  },
+  "appMsgBytes": 3134,
+  "selfUpdateCommit20Bytes": 36928,
+  "total20MemberSetupMs": 3156
+}

@@ -1,0 +1,314 @@
+{
+  "method": "Nondeterministic path analysis of selected released TypeScript call sites. Receipts accrue only on normal returns; rejected promises take exceptional edges.",
+  "scope": "Same-invocation ordering, not a model of all aliases, cryptography, disk persistence, scheduler fairness, WebSocket receipt or all TypeScript behavior.",
+  "typescript": "5.9.3",
+  "sources": {
+    "src/room.ts": "2af9069992ec46c324f0126f6b7c581f5b251c9db8501230e61daeba57d976b9",
+    "src/participant/secureRoomEngine.ts": "cc4d16f05b829ab4835f233f7cca493ef9a2fe7d1433742a4f882365c5b9e97e",
+    "src/participant/cryptoStateStore.ts": "4a98496981d3b9d7f6c9185cba66baeebd2c7ad52e01ad5813253f0b45f6b79f",
+    "src/participant/secureRoomController.ts": "f1739b4e4e17f8aa75386732521e4769e0429c3fed4d866bc658bda8d89906ad"
+  },
+  "sites": [
+    {
+      "label": "relay/handleSecureAuthenticate/effects",
+      "source": "src/room.ts",
+      "line": 1006,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/handleSecureAuthenticate/authenticated",
+      "source": "src/room.ts",
+      "line": 1039,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/handleSecureAuthenticate/authenticated",
+      "source": "src/room.ts",
+      "line": 1048,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/handleSecureAuthenticate/effects",
+      "source": "src/room.ts",
+      "line": 1056,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/handleSecureFrame/effects",
+      "source": "src/room.ts",
+      "line": 1099,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/commitSecureDisconnect/effects",
+      "source": "src/room.ts",
+      "line": 1118,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/alarm/effects",
+      "source": "src/room.ts",
+      "line": 2125,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/publish this.secureRelayState=relayState",
+      "source": "src/room.ts",
+      "line": 683,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/publish this.secureRelayManifest=prepared.manifest",
+      "source": "src/room.ts",
+      "line": 681,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/transaction includes current-manifest comparison and next manifest write",
+      "source": "src/room.ts",
+      "line": 640,
+      "reachableFactMasks": [
+        3
+      ]
+    },
+    {
+      "label": "relay/each entered chunk iteration writes its generation and index",
+      "source": "src/room.ts",
+      "line": 655,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/idle this.broadcastSecureTerminal",
+      "source": "src/room.ts",
+      "line": 2741,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/idle this.notifyIdleSockets",
+      "source": "src/room.ts",
+      "line": 2747,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/idle commit deletes disposable records and records nonempty notice recipients",
+      "source": "src/room.ts",
+      "line": 2714,
+      "reachableFactMasks": [
+        15
+      ]
+    },
+    {
+      "label": "participant/prepared result follows the selected durable operation",
+      "source": "src/participant/secureRoomEngine.ts",
+      "line": 2459,
+      "reachableFactMasks": [
+        7,
+        11
+      ]
+    },
+    {
+      "label": "participant/publish this.durable=cloneSecureRoomDurableStateV1(next)",
+      "source": "src/participant/secureRoomEngine.ts",
+      "line": 2492,
+      "reachableFactMasks": [
+        15
+      ]
+    },
+    {
+      "label": "participant/publish this.revision=result.revision",
+      "source": "src/participant/secureRoomEngine.ts",
+      "line": 2493,
+      "reachableFactMasks": [
+        15
+      ]
+    },
+    {
+      "label": "participant/retirement follows an acknowledged erase of this revision",
+      "source": "src/participant/secureRoomEngine.ts",
+      "line": 2116,
+      "reachableFactMasks": [
+        3
+      ]
+    },
+    {
+      "label": "IndexedDB/compareAndSetOpaqueState: strict transaction, same revision, write request, then oncomplete",
+      "source": "src/participant/cryptoStateStore.ts",
+      "line": 666,
+      "reachableFactMasks": [
+        31
+      ]
+    },
+    {
+      "label": "IndexedDB/compareAndDeleteOpaqueState: strict transaction, same revision, write request, then oncomplete",
+      "source": "src/participant/cryptoStateStore.ts",
+      "line": 928,
+      "reachableFactMasks": [
+        31
+      ]
+    },
+    {
+      "label": "relay/host-path publish this.hostPath=next",
+      "source": "src/room.ts",
+      "line": 1149,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "relay/host-path transaction stores watch and alarm schedule",
+      "source": "src/room.ts",
+      "line": 1144,
+      "reachableFactMasks": [
+        3
+      ]
+    },
+    {
+      "label": "relay/alarm/host-path-probe follows persisted watch",
+      "source": "src/room.ts",
+      "line": 2087,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleChallenge/sendAuthentication follows durable ambiguous mark on current socket",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 1090,
+      "reachableFactMasks": [
+        3
+      ]
+    },
+    {
+      "label": "controller/handleRelay/welcome/ack",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 1734,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleRelay/receive/ack",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 1773,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleRelay/receive/ack",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 1781,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleRelay/receive/ack",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 1793,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleFrameAccepted/ack",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 2044,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleApplicationResult/accepted/ack",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 2096,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleApplicationResult/rejected/ack",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 2118,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleCommitRejected/ack",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 2137,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleHostTransferAuthorized/ack",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 2158,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/ackDurableDelivery suppresses ordinary ACK during backlog replay",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 2910,
+      "reachableFactMasks": [
+        1
+      ]
+    },
+    {
+      "label": "controller/handleBacklogEnd sends resume-complete only after snapshot reconciliation and request binding",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 2338,
+      "reachableFactMasks": [
+        15
+      ]
+    },
+    {
+      "label": "controller/pumpGrantQueue requests order only when authenticated, active, not replaying, and no blocking outbox",
+      "source": "src/participant/secureRoomController.ts",
+      "line": 2613,
+      "reachableFactMasks": [
+        1
+      ]
+    }
+  ],
+  "negativeControls": [
+    "dispatch after an unawaited write",
+    "dispatch after a caught write rejection",
+    "persist a different transition before dispatch",
+    "send host-path probe after an unawaited hostPath write",
+    "publish at request success without transaction completion",
+    "take a normal branch that skips the write",
+    "transmit authentication before marking identity ambiguous",
+    "acknowledge inbound relay frame without awaiting engine persistence",
+    "send resume-complete without authoritative room snapshot",
+    "send delivery-ack while replaying backlog"
+  ]
+}

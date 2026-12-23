@@ -1,3 +1,20 @@
+Evidence edition 17; protocol v4; profile pf-v4-cs1; post-quantum ciphersuite 0x0020 (decimal 32, MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44).
+Post-quantum runtime, OpenMLS 0.10.0 WASM (X-Wing ML-KEM-768+X25519, ChaCha20-Poly1305, SHA-384, ML-DSA-44), npm/vite remediation, and deployed Workers: 3b98626425187029151659ef7ea681ef7cfcb41c
+https://github.com/slee1996/pillowfort/tree/3b98626425187029151659ef7ea681ef7cfcb41c
+TLAPM 342a744 CI pin and inductive proof suite verification: f82283fc234068b9ebeda0e7c27c1044d8072dc2
+https://github.com/slee1996/pillowfort/tree/f82283fc234068b9ebeda0e7c27c1044d8072dc2
+Linux CI verification runs:
+- Release check (68 TLC models, 622 app + 15 hosted-mcp + 7 native PQ provider tests, 0 npm/RustSec vulnerabilities, 15+ Playwright/Workerd PQ fault scenarios): https://github.com/slee1996/pillowfort/actions/runs/51399945056
+- Protocol induction (8 modules / 809 obligations under TLAPM 342a744 + Z3 4.13.3, 28 Z3 guards, 36 publication boundaries): https://github.com/slee1996/pillowfort/actions/runs/51402291656
+Deployed Cloudflare Workers from 3b98626425187029151659ef7ea681ef7cfcb41c:
+- pillowfort (pillowfort.xyz): 892e4e3d-2ed8-4194-a025-f7068690d4bb (serving 1,248,239-byte WASM pillowfort_openmls_bg-CF-BCpY8.wasm)
+- pillowfort-mcp (mcp.pillowfort.xyz): 03aa0c5b-a6e7-49fc-9f0f-2b8caf2435d5
+Edition 17 result summary and raw-file digests: evidence/qualification-r17/qualification.json
+Cross-platform SHA-256 identity: guards.json and boundaries.json match byte-for-byte between local macOS arm64 and GitHub Actions Ubuntu x86_64; relay-conformance.json preserves exact transition counts across the PQ suite cutover.
+Neither machine slept; the 24 detector trials retain their edition-12 provenance and the five-device changing-tenures record retains its edition-14 provenance without relabeling.
+
+Historical edition 16 provenance (unchanged):
+
 Evidence edition 16; protocol v4; profile pf-v4-cs1.
 Runtime, OpenMLS WASM RustSec remediation, and deployed Workers: 299cccf686e97ae0152df2c505a3fbf24457d758
 https://github.com/slee1996/pillowfort/tree/299cccf686e97ae0152df2c505a3fbf24457d758
