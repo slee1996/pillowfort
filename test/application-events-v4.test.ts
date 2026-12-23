@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
+import {
+  ML_DSA_44_PUBLIC_KEY_BYTES,
+  mlDsa44PublicKeyFromSeed,
+  mlDsa44SignWithSeed,
+} from "../src/mlDsa44";
 import {
   MAX_SECURE_DRAW_POINTS,
   canonicalBase64UrlV4,
@@ -167,22 +171,22 @@ describe("protocol v4 application event schema", () => {
 
   it("binds domain-separated signing bytes to every event field and the MLS credential key", async () => {
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
-    const publicKey = await getPublicKeyAsync(secretKey);
+    const publicKey = mlDsa44PublicKeyFromSeed(secretKey);
     const event = await signSecureApplicationEventV4(
       unsigned({ type: "chat", text: "signed" }),
-      (bytes) => signAsync(bytes, secretKey),
+      async (bytes) => mlDsa44SignWithSeed(bytes, secretKey),
     );
     expect(isSecureApplicationEventV4(event, { expectedRoomInstance: ROOM })).toBe(true);
     expect(await verifySecureApplicationEventV4(event, publicKey, { expectedRoomInstance: ROOM })).toBe(true);
     expect(await verifySecureApplicationEventV4({ ...event, logicalOrder: 2 }, publicKey)).toBe(false);
     expect(await verifySecureApplicationEventV4({ ...event, content: { type: "chat", text: "tampered" } }, publicKey)).toBe(false);
-    expect(await verifySecureApplicationEventV4(event, encoded(32, 99))).toBe(false);
+    expect(await verifySecureApplicationEventV4(event, encoded(ML_DSA_44_PUBLIC_KEY_BYTES, 99))).toBe(false);
     expect(await verifySecureApplicationEventV4(event, publicKey, { expectedRoomInstance: encoded(16, 99) })).toBe(false);
   });
 
   it("owns canonical event data across async signing and verification boundaries", async () => {
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
-    const publicKey = await getPublicKeyAsync(secretKey);
+    const publicKey = mlDsa44PublicKeyFromSeed(secretKey);
     const mutable = unsigned({ type: "chat", text: "signed before mutation", style: { bold: true } });
     let releaseSigner!: () => void;
     let signerEntered!: () => void;
@@ -193,7 +197,7 @@ describe("protocol v4 application event schema", () => {
       capturedSigningBytes = bytes;
       signerEntered();
       await release;
-      return signAsync(bytes, secretKey);
+      return mlDsa44SignWithSeed(bytes, secretKey);
     });
     await entered;
     (mutable.content as { type: "chat"; text: string }).text = "mutated during signer await";

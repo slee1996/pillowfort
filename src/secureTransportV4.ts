@@ -1,3 +1,4 @@
+import { SECURE_DEVICE_AUTH_SIGNATURE_BYTES_V4 } from "./deviceAuthV4";
 import {
   SECURE_DEVICE_ID_BYTES,
   SECURE_MESSAGE_ID_BYTES,
@@ -35,7 +36,7 @@ export const SECURE_TRANSPORT_ERROR_CODE_MAX_BYTES_V4 = 64;
 export interface SecureAuthChallengeFrameV4 {
   kind: "secure-auth-challenge";
   v: 4;
-  suite: 1;
+  suite: 32;
   connectionId: string;
   challenge: string;
   /** Null only while a new room is being set up. */
@@ -46,7 +47,7 @@ export type SecureAuthenticateFrameV4 = { hostProbe?: true } & (
   | {
       kind: "secure-authenticate";
       v: 4;
-      suite: 1;
+      suite: 32;
       mode: "setup";
       frame: SecureSetupFrameV4;
       auth: RoomInvitationAuthPayloadV4;
@@ -56,7 +57,7 @@ export type SecureAuthenticateFrameV4 = { hostProbe?: true } & (
   | {
       kind: "secure-authenticate";
       v: 4;
-      suite: 1;
+      suite: 32;
       mode: "join";
       frame: SecureJoinFrameV4;
       auth: RoomInvitationAuthPayloadV4;
@@ -64,7 +65,7 @@ export type SecureAuthenticateFrameV4 = { hostProbe?: true } & (
   | {
       kind: "secure-authenticate";
       v: 4;
-      suite: 1;
+      suite: 32;
       mode: "resume";
       frame: SecureResumeFrameV4;
       resumeProof: string;
@@ -87,11 +88,11 @@ export type SecureServerErrorCodeV4 = SecureRelayErrorCodeV4
   | "internal-error";
 
 export type SecureServerFrameV4 =
-  | { kind: "secure-server"; v: 4; suite: 1; type: "host-path-probe"; nonce: string }
+  | { kind: "secure-server"; v: 4; suite: 32; type: "host-path-probe"; nonce: string }
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "authenticated";
       mode: "setup" | "resume";
       roomInstance: string;
@@ -101,7 +102,7 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "authenticated";
       mode: "join";
       roomInstance: string;
@@ -112,7 +113,7 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "deliver-key-package";
       fromDeviceId: string;
       admissionId: string;
@@ -122,7 +123,7 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "relay";
       fromDeviceId: string;
       frame: SecureRelayFrameV4;
@@ -131,7 +132,7 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "application-preview";
       fromDeviceId: string;
       frame: Extract<SecureRelayFrameV4, { relayKind: "application" | "host-transfer-accept" }>;
@@ -140,7 +141,7 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "commit-preview";
       fromDeviceId: string;
       frame: Extract<SecureRelayFrameV4, { relayKind: "commit" }>;
@@ -149,7 +150,7 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "admission-proof-preview";
       fromDeviceId: string;
       frame: Extract<SecureRelayFrameV4, { relayKind: "join-proof" }>;
@@ -158,21 +159,21 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "order-granted";
       grant: SecureLogicalOrderGrantV4;
     }
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "order-expired";
       tokenId: string;
     }
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "order-cancelled";
       requestId: string;
       reason: "connection-lost" | "delivery-pending" | "removal-pending" | "admission-pending";
@@ -180,14 +181,14 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "frame-accepted";
       messageId: string;
     }
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "application-result";
       messageId: string;
       logicalOrder: number;
@@ -197,7 +198,7 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "commit-rejected";
       messageId: string;
       reason: "host-rejected" | "approval-expired" | "grant-expired" | "member-retired" | "removal-pending" | "admission-pending";
@@ -205,7 +206,7 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "host-transfer-authorized";
       fromHostDeviceId: string;
       authorizationId: string;
@@ -216,21 +217,21 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "host-transfer-expired";
       authorizationId: string;
     }
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "backlog-end";
       lastMessageId: string;
     }
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "room-state-snapshot";
       hostDeviceId: string;
       members: Array<{
@@ -246,14 +247,14 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "fresh-admission-required";
       deviceId: string;
     }
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "zombie-removal-required";
       deviceId: string;
       admissionCommitMessageId: string;
@@ -261,7 +262,7 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "member-lifecycle";
       deviceId: string;
       status: SecureMemberLifecycleV4;
@@ -269,12 +270,12 @@ export type SecureServerFrameV4 =
   | {
       kind: "secure-server";
       v: 4;
-      suite: 1;
+      suite: 32;
       type: "host-changed";
       deviceId: string;
     }
-  | { kind: "secure-server"; v: 4; suite: 1; type: "room-retired" }
-  | { kind: "secure-server"; v: 4; suite: 1; type: "error"; code: SecureServerErrorCodeV4 };
+  | { kind: "secure-server"; v: 4; suite: 32; type: "room-retired" }
+  | { kind: "secure-server"; v: 4; suite: 32; type: "error"; code: SecureServerErrorCodeV4 };
 
 const SERVER_ERROR_CODES = new Set<SecureServerErrorCodeV4>([
   "invalid-frame", "invalid-state", "invalid-actor", "wrong-room", "downgrade", "room-retired",
@@ -326,7 +327,7 @@ function parseGrant(value: unknown): SecureLogicalOrderGrantV4 | null {
   if (!isPlainRecord(value) || !exactKeys(value, [
     "v", "suite", "roomInstance", "requestId", "tokenId", "deviceId", "logicalOrder", "expiresAt",
   ])) return null;
-  if (value.v !== 4 || value.suite !== 1 || !fixedId(value.roomInstance, SECURE_ROOM_ID_BYTES) ||
+  if (value.v !== 4 || value.suite !== 32 || !fixedId(value.roomInstance, SECURE_ROOM_ID_BYTES) ||
       !fixedId(value.requestId) || !fixedId(value.tokenId) || !fixedId(value.deviceId, SECURE_DEVICE_ID_BYTES) ||
       !positiveInteger(value.logicalOrder) || !Number.isSafeInteger(value.expiresAt) || (value.expiresAt as number) < 0) return null;
   return value as unknown as SecureLogicalOrderGrantV4;
@@ -340,18 +341,18 @@ function parseRelay(value: unknown): SecureRelayFrameV4 | null {
 export function parseSecureAuthChallengeFrameV4(value: unknown): SecureAuthChallengeFrameV4 | null {
   if (!isPlainRecord(value) || !exactKeys(value, [
     "kind", "v", "suite", "connectionId", "challenge", "roomInstance",
-  ]) || value.kind !== "secure-auth-challenge" || value.v !== 4 || value.suite !== 1 ||
+  ]) || value.kind !== "secure-auth-challenge" || value.v !== 4 || value.suite !== 32 ||
       !fixedId(value.connectionId) || !fixedId(value.challenge, SECURE_AUTH_CHALLENGE_BYTES_V4) ||
       !(value.roomInstance === null || fixedId(value.roomInstance, SECURE_ROOM_ID_BYTES))) return null;
   return {
-    kind: "secure-auth-challenge", v: 4, suite: 1,
+    kind: "secure-auth-challenge", v: 4, suite: 32,
     connectionId: value.connectionId, challenge: value.challenge,
     roomInstance: value.roomInstance as string | null,
   };
 }
 
 export function parseSecureAuthenticateFrameV4(value: unknown): SecureAuthenticateFrameV4 | null {
-  if (!isPlainRecord(value) || value.kind !== "secure-authenticate" || value.v !== 4 || value.suite !== 1 ||
+  if (!isPlainRecord(value) || value.kind !== "secure-authenticate" || value.v !== 4 || value.suite !== 32 ||
       (value.mode !== "setup" && value.mode !== "join" && value.mode !== "resume")) return null;
   if ("hostProbe" in value && value.hostProbe !== true) return null;
   const feature = value.hostProbe === true ? { hostProbe: true as const } : {};
@@ -370,7 +371,7 @@ export function parseSecureAuthenticateFrameV4(value: unknown): SecureAuthentica
           typeof value.fortPassClaimSecret !== "string" ||
           !/^[a-f0-9]{64}$/u.test(value.fortPassClaimSecret)))) return null;
     return {
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "setup", frame, auth, ...feature,
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "setup", frame, auth, ...feature,
       ...(hasFortPassSession && {
         fortPassSessionId: value.fortPassSessionId as string,
         fortPassClaimSecret: value.fortPassClaimSecret as string,
@@ -380,12 +381,12 @@ export function parseSecureAuthenticateFrameV4(value: unknown): SecureAuthentica
   if (value.mode === "join") {
     if (!exactKeys(value, ["kind", "v", "suite", "mode", "frame", "auth"], ["hostProbe"]) || frame?.kind !== "join") return null;
     const auth = parseRoomInvitationAuthPayloadV4(value.auth, "join");
-    return auth ? { kind: "secure-authenticate", v: 4, suite: 1, mode: "join", frame, auth, ...feature } : null;
+    return auth ? { kind: "secure-authenticate", v: 4, suite: 32, mode: "join", frame, auth, ...feature } : null;
   }
   if (!exactKeys(value, ["kind", "v", "suite", "mode", "frame", "resumeProof"], ["hostProbe"]) ||
-      frame?.kind !== "resume" || !fixedId(value.resumeProof, 64)) return null;
+      frame?.kind !== "resume" || !fixedId(value.resumeProof, SECURE_DEVICE_AUTH_SIGNATURE_BYTES_V4)) return null;
   return {
-    kind: "secure-authenticate", v: 4, suite: 1, mode: "resume", frame,
+    kind: "secure-authenticate", v: 4, suite: 32, mode: "resume", frame,
     resumeProof: value.resumeProof as string, ...feature,
   };
 }
@@ -396,7 +397,7 @@ export function parseSecureServerFrameV4(value: unknown): SecureServerFrameV4 | 
   switch (value.type) {
     case "host-path-probe":
       return exactKeys(value, [...base, "nonce"]) && fixedId(value.nonce)
-        ? { kind: "secure-server", v: 4, suite: 1, type: "host-path-probe", nonce: value.nonce } : null;
+        ? { kind: "secure-server", v: 4, suite: 32, type: "host-path-probe", nonce: value.nonce } : null;
     case "authenticated":
       if (!exactKeys(
         value,

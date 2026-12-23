@@ -1,16 +1,25 @@
 import { normalizeRoomId } from "../entitlements";
-import { canonicalBase64UrlByteLength, SECURE_DEVICE_ID_BYTES, SECURE_ROOM_ID_BYTES } from "../protocolV4";
+import {
+  canonicalBase64UrlByteLength,
+  SECURE_DEVICE_ID_BYTES,
+  SECURE_HOST_PIN_DIGEST_BYTES,
+  SECURE_ROOM_ID_BYTES,
+} from "../protocolV4";
 import { validateRoomSecret } from "./roomSecret";
 
 export type RoomInvitation = { roomId: string; roomSecret: string; hostPin?: string };
 
 /** Read from the trusted invitation, never from the relay's host claim. */
 export function parseInvitationHostPin(value: unknown) {
-  if (typeof value !== "string" || value.length !== 89) return null;
-  const [roomInstance, deviceId, signaturePublicKey] = value.split(".");
+  if (typeof value !== "string" || value.length !== 110) return null;
+  const parts = value.split(".");
+  if (parts.length !== 3) return null;
+  const [roomInstance, deviceId, signaturePublicKeyDigest] = parts;
   return canonicalBase64UrlByteLength(roomInstance) === SECURE_ROOM_ID_BYTES &&
     canonicalBase64UrlByteLength(deviceId) === SECURE_DEVICE_ID_BYTES &&
-    canonicalBase64UrlByteLength(signaturePublicKey) === 32 ? { roomInstance, deviceId, signaturePublicKey } : null;
+    canonicalBase64UrlByteLength(signaturePublicKeyDigest) === SECURE_HOST_PIN_DIGEST_BYTES
+    ? { roomInstance, deviceId, signaturePublicKeyDigest }
+    : null;
 }
 
 const MAX_INVITATION_URL_LENGTH = 2048;

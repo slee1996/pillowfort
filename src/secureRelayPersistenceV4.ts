@@ -1,5 +1,6 @@
 import { normalizeRoomId } from "./entitlements";
 import { canonicalBase64UrlByteLength } from "./protocolV4";
+import { ROOM_INVITATION_AUTH_PUBLIC_KEY_BYTES_V4 } from "./roomInvitationAuthV4";
 import {
   MAX_SECURE_RELAY_STATE_BYTES_V4,
   exportSecureRelayStateV4,
@@ -97,7 +98,7 @@ export function parseSecureRelayPersistenceManifestV4(
     || !Number.isSafeInteger(value.stateRevision) || (value.stateRevision as number) < 1
     || canonicalBase64UrlByteLength(value.sha256) !== 32
     || typeof value.roomId !== "string" || normalizeRoomId(value.roomId) !== value.roomId
-    || canonicalBase64UrlByteLength(value.roomAuthPublicKey) !== 32) return null;
+    || canonicalBase64UrlByteLength(value.roomAuthPublicKey) !== ROOM_INVITATION_AUTH_PUBLIC_KEY_BYTES_V4) return null;
   return {
     schema: SECURE_RELAY_PERSISTENCE_SCHEMA_V4,
     generation: value.generation,
@@ -117,7 +118,7 @@ export async function prepareSecureRelayPersistenceV4(options: {
   generation: 0 | 1;
 }): Promise<PreparedSecureRelayPersistenceV4> {
   if (normalizeRoomId(options.roomId) !== options.roomId
-    || canonicalBase64UrlByteLength(options.roomAuthPublicKey) !== 32
+    || canonicalBase64UrlByteLength(options.roomAuthPublicKey) !== ROOM_INVITATION_AUTH_PUBLIC_KEY_BYTES_V4
     || (options.generation !== 0 && options.generation !== 1)) {
     throw new TypeError("invalid secure relay persistence context");
   }

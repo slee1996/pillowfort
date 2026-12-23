@@ -1,4 +1,4 @@
-import { verifyAsync } from "@noble/ed25519";
+import { mlDsa44Verify } from "./mlDsa44";
 import { normalizeRoomId } from "./entitlements";
 import {
   MAX_MLS_KEY_PACKAGE_BYTES,
@@ -7,6 +7,7 @@ import {
   SECURE_ROOM_ID_BYTES,
   SECURE_ROOM_MLS_CIPHERSUITE,
   SECURE_ROOM_PROTOCOL_VERSION,
+  SECURE_ROOM_SIGNATURE_PUBLIC_KEY_BYTES,
   canonicalBase64UrlByteLength,
 } from "./protocolV4";
 import {
@@ -69,7 +70,7 @@ function validContext(value: RoomInvitationMemberBindingContextV4): boolean {
     canonicalBase64UrlByteLength(value.roomInstance) === SECURE_ROOM_ID_BYTES &&
     canonicalBase64UrlByteLength(value.deviceId) === SECURE_DEVICE_ID_BYTES &&
     canonicalBase64UrlByteLength(value.admissionId) === SECURE_MESSAGE_ID_BYTES &&
-    canonicalBase64UrlByteLength(value.signaturePublicKey) === SHA256_BYTES &&
+    canonicalBase64UrlByteLength(value.signaturePublicKey) === SECURE_ROOM_SIGNATURE_PUBLIC_KEY_BYTES &&
     canonicalBase64UrlByteLength(value.keyPackageDigest) === SHA256_BYTES;
 }
 
@@ -167,11 +168,10 @@ export async function verifyRoomInvitationMemberBindingV4(options: {
   const publicKey = fromBase64Url(options.invitationPublicKey, ROOM_INVITATION_AUTH_PUBLIC_KEY_BYTES_V4);
   if (!proof || !publicKey) return false;
   try {
-    return await verifyAsync(
+    return mlDsa44Verify(
       proof,
       roomInvitationMemberBindingProofBytesV4(binding),
       publicKey,
-      { zip215: false },
     );
   } catch {
     return false;

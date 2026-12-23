@@ -92,7 +92,7 @@ describe("protocol-v4 durable secure room engine", () => {
       const wrongSecret = `pf2_${base64Url(crypto.getRandomValues(new Uint8Array(32)))}`;
       const grantFor = (target: { deviceId: string; state: { logicalOrder: number } }) => ({
         v: 4 as const,
-        suite: 1 as const,
+        suite: 32 as const,
         roomInstance,
         requestId: randomId(),
         tokenId: randomId(),
@@ -522,7 +522,7 @@ describe("protocol-v4 durable secure room engine", () => {
       const roomId = "abcdefghij";
       const grantFor = (target: { deviceId: string; state: { logicalOrder: number } }) => ({
         v: 4 as const,
-        suite: 1 as const,
+        suite: 32 as const,
         roomInstance,
         requestId: randomId(),
         tokenId: randomId(),
@@ -616,7 +616,7 @@ describe("protocol-v4 durable secure room engine", () => {
       }));
 
       const invitationHost = host.invitationHostPin();
-      const wrongRoomPinCode = await code(() => bob.createKeyPackage(`${randomId()}.${host.deviceId}.${host.signaturePublicKey}`));
+      const wrongRoomPinCode = await code(() => bob.createKeyPackage(`${randomId()}.${host.deviceId}.${invitationHost.split(".")[2]}`));
       const bobPackage = await bob.createKeyPackage(invitationHost);
       const keyPackageWire = base64Url(bobPackage.keyPackage);
       const bobBinding = await invitationModule.createRoomInvitationMemberBindingV4({
@@ -656,7 +656,7 @@ describe("protocol-v4 durable secure room engine", () => {
         admissionId,
         grantFor(host),
         roomId,
-        { ...bobBinding, signaturePublicKey: base64Url(new Uint8Array(32).fill(91)) },
+        { ...bobBinding, signaturePublicKey: base64Url(new Uint8Array(1312).fill(91)) },
       ));
       const substitutedDeviceIdCode = await code(() => host.addMember(
         restartedKeyPackage!.outbound,
@@ -1006,7 +1006,7 @@ describe("protocol-v4 durable secure room engine", () => {
       const hostMember = host.state.members.find((member) => member.deviceId === host.deviceId)!;
 
       let bobTemporary = await restoreRaw(bobStore);
-      const invalidSignature = base64Url(new Uint8Array(64));
+      const invalidSignature = base64Url(new Uint8Array(2420));
       const senderMismatchEvent = {
         v: 4 as const,
         roomInstance,
@@ -1459,7 +1459,7 @@ describe("protocol-v4 durable secure room engine", () => {
       });
       const doomedUpdate = await doomed.selfUpdate({
         v: 4,
-        suite: 1,
+        suite: 32,
         roomInstance: doomedRoomInstance,
         requestId: randomId(),
         tokenId: randomId(),
@@ -1745,7 +1745,7 @@ describe("protocol-v4 durable secure room engine", () => {
       );
       const hostDeviceId = stateModule.randomSecureRoomIdV4(16);
       const ejectedDeviceReplacement = stateModule.randomSecureRoomIdV4(16);
-      const replacementSignaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+      const replacementSignaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(1312)));
       const firstAdmissionId = stateModule.randomSecureRoomIdV4(16);
       const approvedAdmissionId = stateModule.randomSecureRoomIdV4(16);
       const unrelatedAdmissionId = stateModule.randomSecureRoomIdV4(16);
@@ -1848,14 +1848,14 @@ describe("protocol-v4 durable secure room engine", () => {
         return {
           kind: "secure-server" as const,
           v: 4 as const,
-          suite: 1 as const,
+          suite: 32 as const,
           type: "deliver-key-package" as const,
           fromDeviceId: ejectedDeviceReplacement,
           admissionId,
           memberBinding,
           hello: {
             v: 4 as const,
-            suite: 1 as const,
+            suite: 32 as const,
             roomInstance,
             deviceId: ejectedDeviceReplacement,
             keyPackage: toBase64Url(keyPackage),
@@ -1899,7 +1899,7 @@ describe("protocol-v4 durable secure room engine", () => {
       establishAdmissionBarrier = true;
       await grantIntents[0].run({
         v: 4,
-        suite: 1,
+        suite: 32,
         roomInstance,
         requestId: stateModule.randomSecureRoomIdV4(16),
         tokenId: stateModule.randomSecureRoomIdV4(16),
@@ -1935,7 +1935,7 @@ describe("protocol-v4 durable secure room engine", () => {
       const boundaryIntent = grantIntents[1];
       const boundaryRun = boundaryIntent.run({
         v: 4,
-        suite: 1,
+        suite: 32,
         roomInstance,
         requestId: stateModule.randomSecureRoomIdV4(16),
         tokenId: stateModule.randomSecureRoomIdV4(16),
@@ -2311,16 +2311,18 @@ describe("protocol-v4 durable secure room engine", () => {
       let targetPresent = true;
       let ownRetired = false;
       const admissionLifecycleCalls: Array<{ deviceId: string; status: string }> = [];
+      const randomSignatureKey = () =>
+        btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(1312)))).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
       const applicationState = reducerModule.createSecureRoomStateV4(roomInstance, [
         {
           deviceId: hostDeviceId,
           displayName: "Host",
-          signaturePublicKey: stateModule.randomSecureRoomIdV4(32),
+          signaturePublicKey: randomSignatureKey(),
         },
         {
           deviceId: targetDeviceId,
           displayName: "Target",
-          signaturePublicKey: stateModule.randomSecureRoomIdV4(32),
+          signaturePublicKey: randomSignatureKey(),
         },
       ], hostDeviceId);
       const rejectedCancelledMessages: string[] = [];
@@ -2383,7 +2385,7 @@ describe("protocol-v4 durable secure room engine", () => {
       harness.authenticated = true;
       await harness.handleGrant({
         v: 4,
-        suite: 1,
+        suite: 32,
         roomInstance,
         requestId: staleRequestId,
         tokenId: stateModule.randomSecureRoomIdV4(16),
@@ -2437,7 +2439,7 @@ describe("protocol-v4 durable secure room engine", () => {
         intent.key.startsWith(`remove:${targetDeviceId}:`));
       await signedRemovalIntent.run({
         v: 4,
-        suite: 1,
+        suite: 32,
         roomInstance,
         requestId: stateModule.randomSecureRoomIdV4(16),
         tokenId: stateModule.randomSecureRoomIdV4(16),
@@ -2460,7 +2462,7 @@ describe("protocol-v4 durable secure room engine", () => {
         intent.key === `remove:${targetDeviceId}:zombie:${markerId}`);
       await zombieIntent.run({
         v: 4,
-        suite: 1,
+        suite: 32,
         roomInstance,
         requestId: stateModule.randomSecureRoomIdV4(16),
         tokenId: stateModule.randomSecureRoomIdV4(16),
@@ -2557,16 +2559,18 @@ describe("protocol-v4 durable secure room engine", () => {
       const lunaDeviceId = stateModule.randomSecureRoomIdV4(16);
       const priyaDeviceId = stateModule.randomSecureRoomIdV4(16);
       const gameId = stateModule.randomSecureRoomIdV4(16);
+      const randomSignatureKey = () =>
+        btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(1312)))).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
       const state = reducerModule.createSecureRoomStateV4(roomInstance, [
         {
           deviceId: lunaDeviceId,
           displayName: "luna",
-          signaturePublicKey: stateModule.randomSecureRoomIdV4(32),
+          signaturePublicKey: randomSignatureKey(),
         },
         {
           deviceId: priyaDeviceId,
           displayName: "priya",
-          signaturePublicKey: stateModule.randomSecureRoomIdV4(32),
+          signaturePublicKey: randomSignatureKey(),
         },
       ], lunaDeviceId);
       state.ttt = {
@@ -2624,7 +2628,7 @@ describe("protocol-v4 durable secure room engine", () => {
       const deviceId = stateModule.randomSecureRoomIdV4(16);
       const setupAdmissionId = stateModule.randomSecureRoomIdV4(16);
       const roomSecret = `pf2_${toBase64Url(crypto.getRandomValues(new Uint8Array(32)))}`;
-      const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+      const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(1312)));
       const state = reducerModule.createSecureRoomStateV4(roomInstance, [{
         deviceId,
         displayName: "Founder",
@@ -2707,7 +2711,7 @@ describe("protocol-v4 durable secure room engine", () => {
       harness.maybeSchedulePostCompromiseUpdate = () => {};
       const handshake = { generation, settle: (value: unknown) => settlements.push(value) };
       const challenge = {
-        kind: "secure-auth-challenge", v: 4, suite: 1,
+        kind: "secure-auth-challenge", v: 4, suite: 32,
         connectionId: stateModule.randomSecureRoomIdV4(16),
         challenge: stateModule.randomSecureRoomIdV4(32),
         roomInstance,
@@ -2718,19 +2722,19 @@ describe("protocol-v4 durable secure room engine", () => {
       const challengeProducedResume = authModes.join(",") === "resume" &&
         authenticationFrames.length === 1 && harness.authenticatedMode === "resume";
       await harness.handleWire(socket, generation, socketEpoch, JSON.stringify({
-        kind: "secure-server", v: 4, suite: 1, type: "authenticated",
+        kind: "secure-server", v: 4, suite: 32, type: "authenticated",
         mode: "resume", roomInstance, deviceId, status: "pending",
       }), handshake, {});
       const preAuthResponseAccepted = harness.authenticated && harness.replayingBacklog &&
         pendingOutbox.length === 0 &&
         (settlements[0] as { status?: string } | undefined)?.status === "connected";
       const fortPassClaimClearedAfterResume = harness.config.fortPassClaimSecret === undefined;
-      const snapshot = JSON.stringify({ kind: "secure-server", v: 4, suite: 1, type: "room-state-snapshot",
+      const snapshot = JSON.stringify({ kind: "secure-server", v: 4, suite: 32, type: "room-state-snapshot",
         hostDeviceId: deviceId, members: [{ deviceId, status: "active" }], pendingHostTransfer: null });
       await harness.handleWire(socket, generation, socketEpoch, snapshot, handshake, {});
       const backlogCursor = stateModule.randomSecureRoomIdV4(16);
       await harness.handleWire(socket, generation, socketEpoch, JSON.stringify({
-        kind: "secure-server", v: 4, suite: 1, type: "backlog-end", lastMessageId: backlogCursor,
+        kind: "secure-server", v: 4, suite: 32, type: "backlog-end", lastMessageId: backlogCursor,
       }), handshake, {});
       const resumeComplete = sentFrames.find((frame) => frame.kind === "resume-complete");
       const snapshotPrecedesResumeComplete = harness.roomStateSnapshotReceived &&
@@ -2739,12 +2743,12 @@ describe("protocol-v4 durable secure room engine", () => {
       harness.openSocket(generation);
       const wireB = (wire: string) => harness.handleWire(replacementSocket, generation, harness.socketEpoch, wire, undefined, {});
       await wireB(JSON.stringify({ ...challenge, connectionId: stateModule.randomSecureRoomIdV4(16) }));
-      await wireB(JSON.stringify({ kind: "secure-server", v: 4, suite: 1, type: "authenticated",
+      await wireB(JSON.stringify({ kind: "secure-server", v: 4, suite: 32, type: "authenticated",
         mode: "resume", roomInstance, deviceId, status: "pending" }));
       await wireB(snapshot);
-      await wireB(JSON.stringify({ kind: "secure-server", v: 4, suite: 1, type: "backlog-end", lastMessageId: backlogCursor }));
+      await wireB(JSON.stringify({ kind: "secure-server", v: 4, suite: 32, type: "backlog-end", lastMessageId: backlogCursor }));
       const secondCompletion = sentFrames.filter(frame => frame.kind === "resume-complete")[1];
-      const ack = (messageId: string) => JSON.stringify({ kind: "secure-server", v: 4, suite: 1, type: "frame-accepted", messageId });
+      const ack = (messageId: string) => JSON.stringify({ kind: "secure-server", v: 4, suite: 32, type: "frame-accepted", messageId });
       await harness.handleWire(socket, generation, socketEpoch, ack(resumeComplete.requestId), undefined, {});
       await wireB(ack(resumeComplete.requestId));
       const oldAckKeptReplayBlocked = secondCompletion.requestId !== resumeComplete.requestId && harness.replayingBacklog && durableRetries === 0;
@@ -2800,7 +2804,7 @@ describe("protocol-v4 durable secure room engine", () => {
       snapshotBypass.authenticatedMode = "resume";
       snapshotBypass.protocolClose = (reason: string) => bypassCloses.push(reason);
       await snapshotBypass.handleWire(bypassSocket, 5, 6, JSON.stringify({
-        kind: "secure-server", v: 4, suite: 1, type: "authenticated",
+        kind: "secure-server", v: 4, suite: 32, type: "authenticated",
         mode: "resume", roomInstance, deviceId, status: "active",
       }), undefined, {});
       const resumeCannotBypassSnapshotPhase = bypassCloses[0] === "authentication result mismatch";
@@ -2815,7 +2819,7 @@ describe("protocol-v4 durable secure room engine", () => {
       unauthenticated.stopped = false;
       unauthenticated.protocolClose = (reason: string) => preAuthCloses.push(reason);
       await unauthenticated.handleWire(unauthenticatedSocket, 3, 4, JSON.stringify({
-        kind: "secure-server", v: 4, suite: 1, type: "member-lifecycle",
+        kind: "secure-server", v: 4, suite: 32, type: "member-lifecycle",
         deviceId, status: "active",
       }), undefined, {});
       const preAuthRelayRejected = preAuthCloses[0] === "invalid authentication frame";
@@ -3024,13 +3028,13 @@ describe("protocol-v4 durable secure room engine", () => {
       const roomInstance = stateModule.randomSecureRoomIdV4(16);
       const roomSecret = `pf2_${"A".repeat(43)}`;
       const challenge = {
-        kind: "secure-auth-challenge", v: 4, suite: 1,
+        kind: "secure-auth-challenge", v: 4, suite: 32,
         connectionId: stateModule.randomSecureRoomIdV4(16),
         challenge: stateModule.randomSecureRoomIdV4(32),
         roomInstance,
       };
       const rejection = {
-        kind: "secure-server", v: 4, suite: 1, type: "error", code: "rate-limited",
+        kind: "secure-server", v: 4, suite: 32, type: "error", code: "rate-limited",
       };
 
       const exercise = async (
@@ -3428,10 +3432,10 @@ describe("protocol-v4 durable secure room engine", () => {
         if (kind === "terminal" || kind === "lifecycle") {
           harness.authenticated = true;
           if (kind === "terminal") {
-            await harness.handleServerFrame({kind:"secure-server", v:4, suite:1, type:"room-retired"});
+            await harness.handleServerFrame({kind:"secure-server", v:4, suite:32, type:"room-retired"});
           } else {
             await harness.handleServerFrame({
-              kind: "secure-server", v: 4, suite: 1, type: "member-lifecycle",
+              kind: "secure-server", v: 4, suite: 32, type: "member-lifecycle",
               deviceId, status: "retired",
             });
           }
@@ -3444,7 +3448,7 @@ describe("protocol-v4 durable secure room engine", () => {
           };
           harness.pendingHandshake = handshake;
           await harness.handleServerError({
-            kind: "secure-server", v: 4, suite: 1, type: "error", code: "room-retired",
+            kind: "secure-server", v: 4, suite: 32, type: "error", code: "room-retired",
           }, handshake);
         }
         const raw = sessionStorage.getItem("pillowfort:secure-room-recovery:v1");
@@ -3504,7 +3508,7 @@ describe("protocol-v4 durable secure room engine", () => {
       const deviceId = stateModule.randomSecureRoomIdV4(16);
       const admissionId = stateModule.randomSecureRoomIdV4(16);
       const challenge = (instance: string | null) => ({
-        kind: "secure-auth-challenge", v: 4, suite: 1,
+        kind: "secure-auth-challenge", v: 4, suite: 32,
         connectionId: stateModule.randomSecureRoomIdV4(16),
         challenge: stateModule.randomSecureRoomIdV4(32),
         roomInstance: instance,
@@ -3776,7 +3780,7 @@ describe("protocol-v4 durable secure room engine", () => {
         };
         harness.sendAuthentication = () => { sendAuthenticationCalls += 1; };
         await harness.handleChallenge({
-          kind: "secure-auth-challenge", v: 4, suite: 1,
+          kind: "secure-auth-challenge", v: 4, suite: 32,
           connectionId: stateModule.randomSecureRoomIdV4(16),
           challenge: stateModule.randomSecureRoomIdV4(32),
           roomInstance: null,
@@ -3880,7 +3884,7 @@ describe("protocol-v4 durable secure room engine", () => {
       try {
         (engineModule.SecureRoomEngine as any).restore = async () => restored;
         harness.enqueue(() => harness.handleChallenge({
-          kind: "secure-auth-challenge", v: 4, suite: 1,
+          kind: "secure-auth-challenge", v: 4, suite: 32,
           connectionId: stateModule.randomSecureRoomIdV4(16),
           challenge: stateModule.randomSecureRoomIdV4(32),
           roomInstance: null,
@@ -4089,7 +4093,7 @@ describe("protocol-v4 durable secure room engine", () => {
           settle: (value: unknown) => missing.settlements.push(value),
         };
         await missing.harness.handleChallenge({
-          kind: "secure-auth-challenge", v: 4, suite: 1,
+          kind: "secure-auth-challenge", v: 4, suite: 32,
           connectionId: stateModule.randomSecureRoomIdV4(16),
           challenge: stateModule.randomSecureRoomIdV4(32),
           roomInstance: null,
@@ -4105,7 +4109,7 @@ describe("protocol-v4 durable secure room engine", () => {
           settle: (value: unknown) => replaced.settlements.push(value),
         };
         await replaced.harness.handleChallenge({
-          kind: "secure-auth-challenge", v: 4, suite: 1,
+          kind: "secure-auth-challenge", v: 4, suite: 32,
           connectionId: stateModule.randomSecureRoomIdV4(16),
           challenge: stateModule.randomSecureRoomIdV4(32),
           roomInstance: replacementRoomInstance,
@@ -4191,8 +4195,8 @@ describe("protocol-v4 durable secure room engine", () => {
       harness.mapUiAction = async () => { mappedActions += 1; };
 
       const handling = harness.handleServerFrame(terminalFrame === "error"
-        ? {kind:"secure-server", v:4, suite:1, type:"error", code:"room-retired"}
-        : {kind:"secure-server", v:4, suite:1, type:"room-retired"});
+        ? {kind:"secure-server", v:4, suite:32, type:"error", code:"room-retired"}
+        : {kind:"secure-server", v:4, suite:32, type:"room-retired"});
       await retireStarted;
       const actionAcceptedDuringRetire = controller.sendUiAction("chat", { text: "too late" });
       const gatedBeforeRetireCompleted = harness.terminal && harness.stopped &&
@@ -4367,7 +4371,7 @@ describe("protocol-v4 durable secure room engine", () => {
         harness.authenticated = true;
         const socket = sockets[0]!;
         socket.onmessage?.({ data: JSON.stringify({
-          kind: "secure-server", v: 4, suite: 1, type: "member-lifecycle",
+          kind: "secure-server", v: 4, suite: 32, type: "member-lifecycle",
           deviceId, status: "retired",
         }) });
         socket.onclose?.();
@@ -4407,7 +4411,7 @@ describe("protocol-v4 durable secure room engine", () => {
       const ownDeviceId = stateModule.randomSecureRoomIdV4(16);
       const applicationState = reducerModule.createSecureRoomStateV4(roomInstance, [{
         deviceId: ownDeviceId,
-        signaturePublicKey: stateModule.randomSecureRoomIdV4(32),
+        signaturePublicKey: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(1312)))).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, ""),
         displayName: "Removed member",
       }], ownDeviceId);
       const controller = new SecureRoomController((await import(window.participantTestRoot + "/test/participant-environment.ts")).createControllerEnvironment());
@@ -4449,7 +4453,7 @@ describe("protocol-v4 durable secure room engine", () => {
       await harness.handleRelay({
         kind: "secure-server",
         v: 4,
-        suite: 1,
+        suite: 32,
         type: "relay",
         fromDeviceId: stateModule.randomSecureRoomIdV4(16),
         logicalOrder: null,
@@ -4458,7 +4462,7 @@ describe("protocol-v4 durable secure room engine", () => {
           relayKind: "commit",
           grant: {
             v: 4,
-            suite: 1,
+            suite: 32,
             roomInstance,
             requestId: stateModule.randomSecureRoomIdV4(16),
             tokenId: stateModule.randomSecureRoomIdV4(16),
@@ -4470,7 +4474,7 @@ describe("protocol-v4 durable secure room engine", () => {
           retirementAdmissionCommitMessageId: stateModule.randomSecureRoomIdV4(16),
           envelope: {
             v: 4,
-            suite: 1,
+            suite: 32,
             roomInstance,
             messageId,
             route: "group",
@@ -4575,7 +4579,7 @@ describe("protocol-v4 durable secure room engine", () => {
       const roomInstance = stateModule.randomSecureRoomIdV4(16);
       const deviceId = stateModule.randomSecureRoomIdV4(16);
       const otherDeviceId = stateModule.randomSecureRoomIdV4(16);
-      const signaturePublicKey = stateModule.randomSecureRoomIdV4(32);
+      const signaturePublicKey = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(1312)))).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
       const state = reducerModule.createSecureRoomStateV4(roomInstance, [{
         deviceId, displayName: "Sender", signaturePublicKey,
       }], deviceId);

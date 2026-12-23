@@ -1037,7 +1037,7 @@ export class Room implements DurableObject {
             return;
           }
           this.sendSecure(ws, {
-            kind: "secure-server", v: 4, suite: 1, type: "authenticated",
+            kind: "secure-server", v: 4, suite: 32, type: "authenticated",
             mode: "join",
             roomInstance: transition.state.roomInstance,
             deviceId,
@@ -1046,7 +1046,7 @@ export class Room implements DurableObject {
           });
         } else {
           this.sendSecure(ws, {
-            kind: "secure-server", v: 4, suite: 1, type: "authenticated",
+            kind: "secure-server", v: 4, suite: 32, type: "authenticated",
             mode: authenticate.mode,
             roomInstance: transition.state.roomInstance,
             deviceId,
@@ -1869,7 +1869,7 @@ export class Room implements DurableObject {
     const secureChallenge = parseSecureAuthChallengeFrameV4({
       kind: "secure-auth-challenge",
       v: 4,
-      suite: 1,
+      suite: 32,
       connectionId,
       challenge: authChallenge,
       roomInstance: this.secureRelayState?.roomInstance || null,
@@ -2084,7 +2084,7 @@ export class Room implements DurableObject {
         const ws = this.secureSocketForDevice(w.deviceId);
         if (next) {
           await this.persistHostPath(next);
-          if (next !== w && ws && next.nonce) this.sendSecure(ws, { kind: "secure-server", v: 4, suite: 1, type: "host-path-probe", nonce: next.nonce });
+          if (next !== w && ws && next.nonce) this.sendSecure(ws, { kind: "secure-server", v: 4, suite: 32, type: "host-path-probe", nonce: next.nonce });
         } else {
           if (!await this.commitSecureDisconnect({ deviceId: w.deviceId, connectionId: w.connectionId, authentication: "device" }, ws ?? undefined)) {
             throw new Error("host path expiry could not be committed"); // Preserve the socket; let the platform retry the alarm.
@@ -2160,7 +2160,7 @@ export class Room implements DurableObject {
   }
 
   private sendSecureError(ws: WebSocket, code: SecureServerErrorCodeV4) {
-    this.sendSecure(ws, { kind: "secure-server", v: 4, suite: 1, type: "error", code });
+    this.sendSecure(ws, { kind: "secure-server", v: 4, suite: 32, type: "error", code });
   }
 
   private secureSocketForDevice(deviceId: string): WebSocket | null {
@@ -2183,7 +2183,7 @@ export class Room implements DurableObject {
       // normal broadcast cannot reach this device's authenticated socket.
       if (this.secureRelayState?.members.some((member) => member.deviceId === deviceId && member.status === "retired")) {
         this.sendSecure(socket, {
-          kind: "secure-server", v: 4, suite: 1, type: "member-lifecycle",
+          kind: "secure-server", v: 4, suite: 32, type: "member-lifecycle",
           deviceId, status: "retired",
         });
       }
@@ -2227,7 +2227,7 @@ export class Room implements DurableObject {
       switch (effect.type) {
         case "deliver-key-package":
           this.sendSecureToDevice(effect.toDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "deliver-key-package",
+            kind: "secure-server", v: 4, suite: 32, type: "deliver-key-package",
             fromDeviceId: effect.fromDeviceId, admissionId: effect.admissionId,
             hello: effect.hello, memberBinding: effect.memberBinding,
           });
@@ -2242,66 +2242,66 @@ export class Room implements DurableObject {
           }
           for (const deviceId of effect.toDeviceIds) {
             this.sendSecureToDevice(deviceId, {
-              kind: "secure-server", v: 4, suite: 1, type: "relay",
+              kind: "secure-server", v: 4, suite: 32, type: "relay",
               fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
             });
           }
           break;
         case "application-preview":
           this.sendSecureToDevice(effect.toHostDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "application-preview",
+            kind: "secure-server", v: 4, suite: 32, type: "application-preview",
             fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
           });
           break;
         case "commit-preview":
           this.sendSecureToDevice(effect.toHostDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "commit-preview",
+            kind: "secure-server", v: 4, suite: 32, type: "commit-preview",
             fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
           });
           break;
         case "admission-proof-preview":
           this.sendSecureToDevice(effect.toHostDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "admission-proof-preview",
+            kind: "secure-server", v: 4, suite: 32, type: "admission-proof-preview",
             fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
           });
           break;
         case "order-granted":
           this.sendSecureToDevice(effect.toDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "order-granted", grant: effect.grant,
+            kind: "secure-server", v: 4, suite: 32, type: "order-granted", grant: effect.grant,
           });
           break;
         case "order-expired":
           this.sendSecureToDevice(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "order-expired", tokenId: effect.tokenId,
+            kind: "secure-server", v: 4, suite: 32, type: "order-expired", tokenId: effect.tokenId,
           });
           break;
         case "order-cancelled":
           this.sendSecureToDevice(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "order-cancelled",
+            kind: "secure-server", v: 4, suite: 32, type: "order-cancelled",
             requestId: effect.requestId, reason: effect.reason,
           });
           break;
         case "frame-accepted":
           this.sendSecureToDevice(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "frame-accepted", messageId: effect.messageId,
+            kind: "secure-server", v: 4, suite: 32, type: "frame-accepted", messageId: effect.messageId,
           });
           break;
         case "application-accepted":
           this.sendSecureToDevice(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "application-result",
+            kind: "secure-server", v: 4, suite: 32, type: "application-result",
             messageId: effect.messageId, logicalOrder: effect.logicalOrder, result: "accepted", reason: null,
           });
           break;
         case "application-rejected":
           this.sendSecureToDevice(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "application-result",
+            kind: "secure-server", v: 4, suite: 32, type: "application-result",
             messageId: effect.messageId, logicalOrder: effect.logicalOrder,
             result: "rejected", reason: effect.reason,
           });
           break;
         case "commit-rejected":
           this.sendSecureToDevice(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "commit-rejected",
+            kind: "secure-server", v: 4, suite: 32, type: "commit-rejected",
             messageId: effect.messageId, reason: effect.reason,
           });
           break;
@@ -2309,28 +2309,28 @@ export class Room implements DurableObject {
           for (const entry of effect.entries) {
             if (entry.kind === "relay") {
               this.sendSecureToDevice(effect.toDeviceId, {
-                kind: "secure-server", v: 4, suite: 1, type: "relay",
+                kind: "secure-server", v: 4, suite: 32, type: "relay",
                 fromDeviceId: entry.fromDeviceId, frame: entry.frame, logicalOrder: entry.logicalOrder,
               });
             } else if (entry.kind === "application-result") {
               this.sendSecureToDevice(effect.toDeviceId, {
-                kind: "secure-server", v: 4, suite: 1, type: "application-result",
+                kind: "secure-server", v: 4, suite: 32, type: "application-result",
                 messageId: entry.messageId, logicalOrder: entry.logicalOrder,
                 result: entry.result, reason: entry.reason,
               });
             } else if (entry.kind === "commit-result") {
               this.sendSecureToDevice(effect.toDeviceId, entry.result === "accepted"
                 ? {
-                    kind: "secure-server", v: 4, suite: 1, type: "frame-accepted",
+                    kind: "secure-server", v: 4, suite: 32, type: "frame-accepted",
                     messageId: entry.messageId,
                   }
                 : {
-                    kind: "secure-server", v: 4, suite: 1, type: "commit-rejected",
+                    kind: "secure-server", v: 4, suite: 32, type: "commit-rejected",
                     messageId: entry.messageId, reason: entry.reason!,
                   });
             } else {
               this.sendSecureToDevice(effect.toDeviceId, {
-                kind: "secure-server", v: 4, suite: 1, type: "host-transfer-authorized",
+                kind: "secure-server", v: 4, suite: 32, type: "host-transfer-authorized",
                 fromHostDeviceId: entry.fromHostDeviceId,
                 authorizationId: entry.authorizationId,
                 offerMessageId: entry.offerMessageId,
@@ -2343,13 +2343,13 @@ export class Room implements DurableObject {
         }
         case "backlog-end":
           this.sendSecureToDevice(effect.toDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "backlog-end",
+            kind: "secure-server", v: 4, suite: 32, type: "backlog-end",
             lastMessageId: effect.lastMessageId,
           });
           break;
         case "room-state-snapshot":
           this.sendSecureToDevice(effect.toDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "room-state-snapshot",
+            kind: "secure-server", v: 4, suite: 32, type: "room-state-snapshot",
             hostDeviceId: effect.hostDeviceId,
             members: effect.members,
             pendingHostTransfer: effect.pendingHostTransfer,
@@ -2357,7 +2357,7 @@ export class Room implements DurableObject {
           break;
         case "host-transfer-authorized":
           this.sendSecureToDevice(effect.toDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "host-transfer-authorized",
+            kind: "secure-server", v: 4, suite: 32, type: "host-transfer-authorized",
             fromHostDeviceId: effect.fromHostDeviceId,
             authorizationId: effect.authorizationId,
             offerMessageId: effect.offerMessageId,
@@ -2368,20 +2368,20 @@ export class Room implements DurableObject {
         case "host-transfer-expired":
           for (const deviceId of effect.deviceIds) {
             this.sendSecureToDevice(deviceId, {
-              kind: "secure-server", v: 4, suite: 1, type: "host-transfer-expired",
+              kind: "secure-server", v: 4, suite: 32, type: "host-transfer-expired",
               authorizationId: effect.authorizationId,
             });
           }
           break;
         case "fresh-admission-required":
           this.sendSecureToDevice(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "fresh-admission-required", deviceId: effect.deviceId,
+            kind: "secure-server", v: 4, suite: 32, type: "fresh-admission-required", deviceId: effect.deviceId,
           });
           break;
         case "zombie-removal-required": {
           for (const deviceId of effect.toDeviceIds) {
             this.sendSecureToDevice(deviceId, {
-              kind: "secure-server", v: 4, suite: 1, type: "zombie-removal-required",
+              kind: "secure-server", v: 4, suite: 32, type: "zombie-removal-required",
               deviceId: effect.deviceId, admissionCommitMessageId: effect.admissionCommitMessageId,
             });
           }
@@ -2389,7 +2389,7 @@ export class Room implements DurableObject {
         }
         case "member-lifecycle":
           this.broadcastSecure({
-            kind: "secure-server", v: 4, suite: 1, type: "member-lifecycle",
+            kind: "secure-server", v: 4, suite: 32, type: "member-lifecycle",
             deviceId: effect.deviceId, status: effect.status,
           });
           if (effect.status === "retired") {
@@ -2398,12 +2398,12 @@ export class Room implements DurableObject {
           break;
         case "host-changed":
           this.broadcastSecure({
-            kind: "secure-server", v: 4, suite: 1, type: "host-changed", deviceId: effect.deviceId,
+            kind: "secure-server", v: 4, suite: 32, type: "host-changed", deviceId: effect.deviceId,
           });
           break;
         case "room-retired":
           this.broadcastSecureTerminal({
-            kind: "secure-server", v: 4, suite: 1, type: "room-retired",
+            kind: "secure-server", v: 4, suite: 32, type: "room-retired",
           });
           break;
         default: {
@@ -2671,7 +2671,7 @@ export class Room implements DurableObject {
       const a = this.att(socket);
       const owns = recipients && a.protocol === "v4" && a.secureAuthenticated && a.secureConnectionId &&
         a.secureDeviceId && recipients[a.secureConnectionId] === a.secureDeviceId;
-      if (owns) this.sendSecure(socket, { kind: "secure-server", v: 4, suite: 1, type: "room-retired" });
+      if (owns) this.sendSecure(socket, { kind: "secure-server", v: 4, suite: 32, type: "room-retired" });
       if (owns || closeAll) { try { socket.close(1000, reason); } catch {} }
     }
   }
@@ -2739,7 +2739,7 @@ export class Room implements DurableObject {
     this.disconnected.clear();
     if (this.secureRelayState?.lifecycle === "retired") {
       this.broadcastSecureTerminal({
-        kind: "secure-server", v: 4, suite: 1, type: "room-retired",
+        kind: "secure-server", v: 4, suite: 32, type: "room-retired",
       });
     } else if (!this.secureRelayState) {
       this.broadcast("knocked-down", { reason });

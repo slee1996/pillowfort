@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
+import {
+  ML_DSA_44_PUBLIC_KEY_BYTES,
+  mlDsa44PublicKeyFromSeed,
+  mlDsa44SignWithSeed,
+} from "../src/mlDsa44";
 import { createRoomInvitationAuthV4, createRoomInvitationMemberBindingV4 } from "../src/participant/secureInvitationAuth";
 import {
   broadcastLocalSecureTerminal,
@@ -196,7 +200,7 @@ describe("protocol-v4 local relay runtime", () => {
     };
 
     broadcastLocalSecureTerminal(room as never, {
-      kind: "secure-server", v: 4, suite: 1, type: "room-retired",
+      kind: "secure-server", v: 4, suite: 32, type: "room-retired",
     });
 
     expect(sent).toHaveLength(1);
@@ -314,7 +318,7 @@ describe("protocol-v4 local relay runtime", () => {
     expect(overflow.reason).toBe("too many pending authentications");
 
     const failedClose = waitForSocketClose(first.ws);
-    first.ws.send(JSON.stringify({ kind: "secure-authenticate", v: 4, suite: 1 }));
+    first.ws.send(JSON.stringify({ kind: "secure-authenticate", v: 4, suite: 32 }));
     expect(await failedClose).toMatchObject({ code: 1008, reason: "invalid authentication frame" });
     const afterFailure = await connect(port, roomId);
 
@@ -355,17 +359,17 @@ describe("protocol-v4 local relay runtime", () => {
       challenge: socket.challenge.challenge,
     };
     const roomSecret = "paid bypass invitation secret";
-    const signaturePublicKey = toBase64Url(await getPublicKeyAsync(credentialSeed));
+    const signaturePublicKey = toBase64Url(mlDsa44PublicKeyFromSeed(credentialSeed));
     const keyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
 
     const closed = waitForSocketClose(socket.ws);
     socket.ws.send(JSON.stringify({
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "setup",
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "setup",
       frame: {
         kind: "setup", requestId,
         signaturePublicKey,
         hello: {
-          v: 4, suite: 1, roomInstance, deviceId,
+          v: 4, suite: 32, roomInstance, deviceId,
           keyPackage,
         },
         memberBinding: await invitationBinding({
@@ -395,7 +399,7 @@ describe("protocol-v4 local relay runtime", () => {
     const roomInstance = generateSecureRelayIdV4();
     const deviceId = generateSecureRelayIdV4();
     const requestId = generateSecureRelayIdV4();
-    const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(ML_DSA_44_PUBLIC_KEY_BYTES)));
     const authorizedKeyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
     const substitutedKeyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
     const roomSecret = "local substitution binding secret";
@@ -410,10 +414,10 @@ describe("protocol-v4 local relay runtime", () => {
     };
     const closed = waitForSocketClose(socket.ws);
     socket.ws.send(JSON.stringify({
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "setup",
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "setup",
       frame: {
         kind: "setup", requestId, signaturePublicKey,
-        hello: { v: 4, suite: 1, roomInstance, deviceId, keyPackage: substitutedKeyPackage },
+        hello: { v: 4, suite: 32, roomInstance, deviceId, keyPackage: substitutedKeyPackage },
         memberBinding: await invitationBinding({
           mode: "founder", roomId, roomInstance, deviceId, requestId,
           signaturePublicKey, keyPackage: authorizedKeyPackage, roomSecret,
@@ -451,7 +455,7 @@ describe("protocol-v4 local relay runtime", () => {
       requestId: setupRequestId,
       challenge: host.challenge.challenge,
     };
-    const hostSignaturePublicKey = toBase64Url(await getPublicKeyAsync(hostCredentialSeed));
+    const hostSignaturePublicKey = toBase64Url(mlDsa44PublicKeyFromSeed(hostCredentialSeed));
     const hostKeyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(9 * 1024)));
     const hostBinding = await invitationBinding({
       mode: "founder", roomId, roomInstance, deviceId: hostDeviceId, requestId: setupRequestId,
@@ -460,7 +464,7 @@ describe("protocol-v4 local relay runtime", () => {
     const setupWire = JSON.stringify({
       kind: "secure-authenticate",
       v: 4,
-      suite: 1,
+      suite: 32,
       mode: "setup",
       frame: {
         kind: "setup",
@@ -468,7 +472,7 @@ describe("protocol-v4 local relay runtime", () => {
         signaturePublicKey: hostSignaturePublicKey,
         hello: {
           v: 4,
-          suite: 1,
+          suite: 32,
           roomInstance,
           deviceId: hostDeviceId,
           keyPackage: hostKeyPackage,
@@ -514,7 +518,7 @@ describe("protocol-v4 local relay runtime", () => {
       requestId: joinRequestId,
       challenge: guest.challenge.challenge,
     };
-    const guestSignaturePublicKey = toBase64Url(await getPublicKeyAsync(guestCredentialSeed));
+    const guestSignaturePublicKey = toBase64Url(mlDsa44PublicKeyFromSeed(guestCredentialSeed));
     const guestKeyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
     const guestBinding = await invitationBinding({
       mode: "admission", roomId, roomInstance, deviceId: guestDeviceId, requestId: joinRequestId,
@@ -523,7 +527,7 @@ describe("protocol-v4 local relay runtime", () => {
     guest.ws.send(JSON.stringify({
       kind: "secure-authenticate",
       v: 4,
-      suite: 1,
+      suite: 32,
       mode: "join",
       frame: {
         kind: "join",
@@ -531,7 +535,7 @@ describe("protocol-v4 local relay runtime", () => {
         signaturePublicKey: guestSignaturePublicKey,
         hello: {
           v: 4,
-          suite: 1,
+          suite: 32,
           roomInstance,
           deviceId: guestDeviceId,
           keyPackage: guestKeyPackage,
@@ -558,7 +562,7 @@ describe("protocol-v4 local relay runtime", () => {
 
     const cancelRequestId = generateSecureRelayIdV4();
     host.ws.send(JSON.stringify({
-      kind: "cancel-admission", v: 4, suite: 1, roomInstance,
+      kind: "cancel-admission", v: 4, suite: 32, roomInstance,
       requestId: cancelRequestId, deviceId: guestDeviceId, admissionId: joinRequestId,
     }));
     expect(await host.waitFor((frame) => frame.type === "frame-accepted"
@@ -577,7 +581,7 @@ describe("protocol-v4 local relay runtime", () => {
     const resumeFrame = {
       kind: "resume" as const,
       v: 4 as const,
-      suite: 1 as const,
+      suite: 32 as const,
       roomInstance,
       requestId: resumeRequestId,
       deviceId: hostDeviceId,
@@ -589,11 +593,11 @@ describe("protocol-v4 local relay runtime", () => {
       connectionId: resumed.challenge.connectionId,
       requestId: resumeRequestId,
       challenge: resumed.challenge.challenge,
-    }, (bytes) => signAsync(bytes, hostCredentialSeed));
+    }, (bytes) => mlDsa44SignWithSeed(bytes, hostCredentialSeed));
     resumed.ws.send(JSON.stringify({
       kind: "secure-authenticate",
       v: 4,
-      suite: 1,
+      suite: 32,
       mode: "resume",
       frame: resumeFrame,
       resumeProof,
@@ -612,7 +616,7 @@ describe("protocol-v4 local relay runtime", () => {
     });
     const resumeCompleteRequestId = generateSecureRelayIdV4();
     resumed.ws.send(JSON.stringify({
-      kind: "resume-complete", v: 4, suite: 1, roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance,
       requestId: resumeCompleteRequestId, lastMessageId: resumeRequestId,
     }));
     expect(await resumed.waitFor((frame) => frame.type === "frame-accepted"

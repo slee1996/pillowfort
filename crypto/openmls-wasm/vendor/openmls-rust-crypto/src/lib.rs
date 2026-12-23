@@ -1,7 +1,7 @@
-//! # OpenMLS Default Crypto Provider
+//! # OpenMLS PQ Suite 0x0020 Crypto Provider
 //!
-//! This is an implementation of the [`OpenMlsProvider`] trait to use with
-//! OpenMLS.
+//! Narrowed implementation of [`OpenMlsProvider`] accepting only
+//! `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`.
 
 pub use openmls_memory_storage::{MemoryStorage, MemoryStorageError};
 use openmls_traits::OpenMlsProvider;

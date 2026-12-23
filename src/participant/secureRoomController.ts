@@ -6,6 +6,7 @@ import type {
 import { isSecureDisplayNameV4, MAX_SECURE_DRAW_POINTS } from "../applicationEventsV4";
 import { decodeSecureAdmissionBundleV4, encodeSecureAdmissionBundleV4 } from "../admissionBundleV4";
 import { computeRpsCommitmentV4, computeSaboteurCommitmentV4, type SecureReducerEffectV4 } from "../secureGameReducer";
+import { signaturePublicKeyHostPinDigest } from "../mlDsa44";
 import { normalizeRoomId } from "../entitlements";
 import { uniqueName } from "../shared";
 import {
@@ -385,7 +386,7 @@ export class SecureRoomController {
     }
     const pin = this.requireEngine().invitationHostPin();
     const founder = this.founderBinding;
-    const isFounder = founder && pin === `${founder.roomInstance}.${founder.deviceId}.${founder.signaturePublicKey}`;
+    const isFounder = founder && pin === `${founder.roomInstance}.${founder.deviceId}.${signaturePublicKeyHostPinDigest(founder.signaturePublicKey)}`;
     return createRoomInvitationUrl(origin, roomId, password, isFounder ? undefined : pin);
   }
 
@@ -1213,7 +1214,7 @@ export class SecureRoomController {
       const frame = {
         kind: "resume" as const,
         v: 4 as const,
-        suite: 1 as const,
+        suite: 32 as const,
         roomInstance: engine.roomInstance,
         requestId,
         deviceId: engine.deviceId,
@@ -1226,7 +1227,7 @@ export class SecureRoomController {
         requestId,
         challenge: challenge.challenge,
       });
-      return { kind: "secure-authenticate", v: 4, suite: 1, mode, frame, resumeProof };
+      return { kind: "secure-authenticate", v: 4, suite: 32, mode, frame, resumeProof };
     }
 
     let keyPackageEntry = this.retainedJoinAuthEntry();
@@ -1245,7 +1246,7 @@ export class SecureRoomController {
     }
     const hello: SecureMemberHelloV4 = {
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance: engine.roomInstance,
       deviceId: engine.deviceId,
       keyPackage: toBase64Url(keyPackageEntry.outbound),
@@ -1271,7 +1272,7 @@ export class SecureRoomController {
     }, config.roomSecret);
     return mode === "setup"
       ? {
-          kind: "secure-authenticate", v: 4, suite: 1, mode,
+          kind: "secure-authenticate", v: 4, suite: 32, mode,
           frame: {
             kind: "setup", requestId: keyPackageEntry.messageId,
             signaturePublicKey: engine.signaturePublicKey, hello, memberBinding,
@@ -1282,7 +1283,7 @@ export class SecureRoomController {
           }),
         }
       : {
-          kind: "secure-authenticate", v: 4, suite: 1, mode,
+          kind: "secure-authenticate", v: 4, suite: 32, mode,
           frame: {
             kind: "join", requestId: keyPackageEntry.messageId,
             ...(keyPackageEntry.joinHostPin && { expectedHostId: parseInvitationHostPin(keyPackageEntry.joinHostPin)!.deviceId }),
@@ -1642,7 +1643,7 @@ export class SecureRoomController {
     const requestId = randomSecureRoomIdV4(16);
     this.trackTransientControlId(requestId);
     this.sendClientFrame({
-      kind: "cancel-admission", v: 4, suite: 1,
+      kind: "cancel-admission", v: 4, suite: 32,
       roomInstance: this.requireEngine().roomInstance,
       requestId,
       deviceId,
@@ -1812,7 +1813,7 @@ export class SecureRoomController {
       } catch {}
     }
     this.sendClientFrame({
-      kind: "application-decision", v: 4, suite: 1,
+      kind: "application-decision", v: 4, suite: 32,
       roomInstance: this.requireEngine().roomInstance,
       requestId: randomSecureRoomIdV4(16),
       messageId: preview.frame.envelope.messageId,
@@ -1833,7 +1834,7 @@ export class SecureRoomController {
       } catch {}
     }
     this.sendClientFrame({
-      kind: "commit-decision", v: 4, suite: 1,
+      kind: "commit-decision", v: 4, suite: 32,
       roomInstance: this.requireEngine().roomInstance,
       requestId: randomSecureRoomIdV4(16),
       messageId: preview.frame.envelope.messageId,
@@ -1857,7 +1858,7 @@ export class SecureRoomController {
       const rosterEntry = engine.roster().find((entry) => entry.deviceId === preview.fromDeviceId);
       if (!rosterEntry) throw new Error("admission proof signer absent from MLS roster");
       this.sendClientFrame({
-        kind: "activate", v: 4, suite: 1,
+        kind: "activate", v: 4, suite: 32,
         roomInstance: engine.roomInstance,
         requestId: randomSecureRoomIdV4(16),
         deviceId: preview.fromDeviceId,
@@ -2335,7 +2336,7 @@ export class SecureRoomController {
     const requestId = randomSecureRoomIdV4(16);
     this.resumeCompleteRequestId = requestId;
     this.sendClientFrame({
-      kind: "resume-complete", v: 4, suite: 1,
+      kind: "resume-complete", v: 4, suite: 32,
       roomInstance: this.requireEngine().roomInstance,
       requestId,
       lastMessageId,
@@ -2610,7 +2611,7 @@ export class SecureRoomController {
     const requestId = randomSecureRoomIdV4(16);
     this.pendingGrant = { requestId, intent };
     this.sendClientFrame({
-      kind: "order-request", v: 4, suite: 1,
+      kind: "order-request", v: 4, suite: 32,
       roomInstance: this.engine.roomInstance,
       requestId,
     });
@@ -2820,7 +2821,7 @@ export class SecureRoomController {
   ): SecureRelayEnvelopeV4 {
     return {
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance: this.requireEngine().roomInstance,
       messageId,
       route,
@@ -2856,7 +2857,7 @@ export class SecureRoomController {
             this.sentDurableControls.has(requestId)) continue;
         this.trackSentDurableControl(requestId);
         this.sendClientFrame({
-          kind: "retire-member", v: 4, suite: 1,
+          kind: "retire-member", v: 4, suite: 32,
           roomInstance: engine.roomInstance,
           requestId,
           deviceId,
@@ -2870,7 +2871,7 @@ export class SecureRoomController {
             this.sentDurableControls.has(requestId)) continue;
         this.trackSentDurableControl(requestId);
         this.sendClientFrame({
-          kind: "close-room", v: 4, suite: 1,
+          kind: "close-room", v: 4, suite: 32,
           roomInstance: engine.roomInstance,
           requestId,
           authorizationMessageId,
@@ -2889,7 +2890,7 @@ export class SecureRoomController {
       if (authorizationId === null || this.sentDurableControls.has(authorizationId)) continue;
       this.trackSentDurableControl(authorizationId);
       this.sendClientFrame({
-        kind: "authorize-host-transfer", v: 4, suite: 1,
+        kind: "authorize-host-transfer", v: 4, suite: 32,
         roomInstance: engine.roomInstance,
         requestId: authorizationId,
         deviceId: control.targetDeviceId,
@@ -2907,7 +2908,7 @@ export class SecureRoomController {
     const requestId = randomSecureRoomIdV4(16);
     this.trackTransientControlId(requestId);
     this.sendClientFrame({
-      kind: "delivery-ack", v: 4, suite: 1,
+      kind: "delivery-ack", v: 4, suite: 32,
       roomInstance: this.requireEngine().roomInstance,
       requestId,
       lastMessageId,

@@ -284,7 +284,7 @@ class ChaosRelay {
       const challengeFrame: SecureAuthChallengeFrameV4 = {
         kind: "secure-auth-challenge",
         v: 4,
-        suite: 1,
+        suite: 32,
         connectionId,
         challenge,
         roomInstance: this.state?.roomInstance ?? null,
@@ -402,14 +402,14 @@ class ChaosRelay {
         const auth = parseSecureAuthenticateFrameV4(parsed);
         if (!auth) {
           this.errorLog.push(`${attached.label}:preauth:invalid-frame:${JSON.stringify(parsed).slice(0, 120)}`);
-          attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "invalid-frame" });
+          attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "invalid-frame" });
           return;
         }
         const deviceId = auth.mode === "resume" ? auth.frame.deviceId : auth.frame.hello.deviceId;
         let roomAuthPublicKey = this.roomAuthPublicKey;
         if (auth.mode === "setup") {
           if (this.state) {
-            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "room-exists" });
+            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "room-exists" });
             return;
           }
           const okAuth = await verifyRoomInvitationAuthV4({
@@ -426,7 +426,7 @@ class ChaosRelay {
             auth: auth.auth,
           });
           if (!okAuth) {
-            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "authentication-failed" });
+            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "authentication-failed" });
             return;
           }
           roomAuthPublicKey = auth.auth.publicKey!;
@@ -444,12 +444,12 @@ class ChaosRelay {
             },
           });
           if (!okBinding) {
-            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "authentication-failed" });
+            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "authentication-failed" });
             return;
           }
         } else if (auth.mode === "join") {
           if (!this.state || !roomAuthPublicKey) {
-            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "room-not-found" });
+            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "room-not-found" });
             return;
           }
           const okAuth = await verifyRoomInvitationAuthV4({
@@ -480,12 +480,12 @@ class ChaosRelay {
             },
           }));
           if (!okBinding) {
-            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "authentication-failed" });
+            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "authentication-failed" });
             return;
           }
         } else {
           if (!this.state) {
-            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "room-not-found" });
+            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "room-not-found" });
             return;
           }
           const storedKey = getSecureRelayDeviceSignatureKeyV4(this.state, deviceId);
@@ -503,7 +503,7 @@ class ChaosRelay {
           ));
           if (!okProof) {
             this.errorLog.push(`${attached.label}:resume:bad-proof:storedKey=${!!storedKey}`);
-            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "authentication-failed" });
+            attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "authentication-failed" });
             return;
           }
         }
@@ -522,7 +522,7 @@ class ChaosRelay {
             });
         if (!transition.ok) {
           this.errorLog.push(`${attached.label}:${auth.mode}:transition:${transition.code}`);
-          attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: transition.code });
+          attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: transition.code });
           attached.ws._serverClose(4001, transition.code);
           return;
         }
@@ -545,7 +545,7 @@ class ChaosRelay {
           attached.ws._serverDeliver({
             kind: "secure-server",
             v: 4,
-            suite: 1,
+            suite: 32,
             type: "authenticated",
             mode: "join",
             roomInstance: transition.state.roomInstance,
@@ -557,7 +557,7 @@ class ChaosRelay {
           attached.ws._serverDeliver({
             kind: "secure-server",
             v: 4,
-            suite: 1,
+            suite: 32,
             type: "authenticated",
             mode: auth.mode,
             roomInstance: transition.state.roomInstance,
@@ -571,7 +571,7 @@ class ChaosRelay {
 
       const frame = parseSecureClientFrameV4(parsed);
       if (!frame || !this.state || !attached.deviceId || !attached.authentication) {
-        attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "invalid-frame" });
+        attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "invalid-frame" });
         return;
       }
       const transition = await reduceSecureRelayV4(
@@ -582,7 +582,7 @@ class ChaosRelay {
       );
       if (!transition.ok) {
         this.errorLog.push(`${attached.label}:${frame.kind}:transition:${transition.code}`);
-        attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 1, type: "error", code: transition.code });
+        attached.ws._serverDeliver({ kind: "secure-server", v: 4, suite: 32, type: "error", code: transition.code });
         return;
       }
       this.state = transition.state;
@@ -595,7 +595,7 @@ class ChaosRelay {
       switch (effect.type) {
         case "deliver-key-package":
           this.deliverTo(effect.toDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "deliver-key-package",
+            kind: "secure-server", v: 4, suite: 32, type: "deliver-key-package",
             fromDeviceId: effect.fromDeviceId, admissionId: effect.admissionId,
             hello: effect.hello, memberBinding: effect.memberBinding,
           });
@@ -603,80 +603,80 @@ class ChaosRelay {
         case "route-relay":
           for (const d of effect.toDeviceIds) {
             this.deliverTo(d, {
-              kind: "secure-server", v: 4, suite: 1, type: "relay",
+              kind: "secure-server", v: 4, suite: 32, type: "relay",
               fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
             });
           }
           break;
         case "application-preview":
           this.deliverTo(effect.toHostDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "application-preview",
+            kind: "secure-server", v: 4, suite: 32, type: "application-preview",
             fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
           });
           break;
         case "commit-preview":
           this.deliverTo(effect.toHostDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "commit-preview",
+            kind: "secure-server", v: 4, suite: 32, type: "commit-preview",
             fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
           });
           break;
         case "admission-proof-preview":
           this.deliverTo(effect.toHostDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "admission-proof-preview",
+            kind: "secure-server", v: 4, suite: 32, type: "admission-proof-preview",
             fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
           });
           break;
         case "order-granted":
-          this.deliverTo(effect.toDeviceId, { kind: "secure-server", v: 4, suite: 1, type: "order-granted", grant: effect.grant });
+          this.deliverTo(effect.toDeviceId, { kind: "secure-server", v: 4, suite: 32, type: "order-granted", grant: effect.grant });
           break;
         case "order-expired":
-          this.deliverTo(effect.deviceId, { kind: "secure-server", v: 4, suite: 1, type: "order-expired", tokenId: effect.tokenId });
+          this.deliverTo(effect.deviceId, { kind: "secure-server", v: 4, suite: 32, type: "order-expired", tokenId: effect.tokenId });
           break;
         case "order-cancelled":
-          this.deliverTo(effect.deviceId, { kind: "secure-server", v: 4, suite: 1, type: "order-cancelled", requestId: effect.requestId, reason: effect.reason });
+          this.deliverTo(effect.deviceId, { kind: "secure-server", v: 4, suite: 32, type: "order-cancelled", requestId: effect.requestId, reason: effect.reason });
           break;
         case "frame-accepted":
-          this.deliverTo(effect.deviceId, { kind: "secure-server", v: 4, suite: 1, type: "frame-accepted", messageId: effect.messageId });
+          this.deliverTo(effect.deviceId, { kind: "secure-server", v: 4, suite: 32, type: "frame-accepted", messageId: effect.messageId });
           break;
         case "application-accepted":
           this.deliverTo(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "application-result",
+            kind: "secure-server", v: 4, suite: 32, type: "application-result",
             messageId: effect.messageId, logicalOrder: effect.logicalOrder, result: "accepted", reason: null,
           });
           break;
         case "application-rejected":
           this.deliverTo(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "application-result",
+            kind: "secure-server", v: 4, suite: 32, type: "application-result",
             messageId: effect.messageId, logicalOrder: effect.logicalOrder, result: "rejected", reason: effect.reason,
           });
           break;
         case "commit-rejected":
           this.deliverTo(effect.deviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "commit-rejected", messageId: effect.messageId, reason: effect.reason,
+            kind: "secure-server", v: 4, suite: 32, type: "commit-rejected", messageId: effect.messageId, reason: effect.reason,
           });
           break;
         case "replay-backlog":
           for (const entry of effect.entries) {
             if (entry.kind === "relay") {
               this.deliverTo(effect.toDeviceId, {
-                kind: "secure-server", v: 4, suite: 1, type: "relay",
+                kind: "secure-server", v: 4, suite: 32, type: "relay",
                 fromDeviceId: entry.fromDeviceId, frame: entry.frame, logicalOrder: entry.logicalOrder,
               });
             } else if (entry.kind === "application-result") {
               this.deliverTo(effect.toDeviceId, {
-                kind: "secure-server", v: 4, suite: 1, type: "application-result",
+                kind: "secure-server", v: 4, suite: 32, type: "application-result",
                 messageId: entry.messageId, logicalOrder: entry.logicalOrder, result: entry.result, reason: entry.reason,
               });
             } else if (entry.kind === "commit-result") {
               this.deliverTo(
                 effect.toDeviceId,
                 entry.result === "accepted"
-                  ? { kind: "secure-server", v: 4, suite: 1, type: "frame-accepted", messageId: entry.messageId }
-                  : { kind: "secure-server", v: 4, suite: 1, type: "commit-rejected", messageId: entry.messageId, reason: entry.reason! },
+                  ? { kind: "secure-server", v: 4, suite: 32, type: "frame-accepted", messageId: entry.messageId }
+                  : { kind: "secure-server", v: 4, suite: 32, type: "commit-rejected", messageId: entry.messageId, reason: entry.reason! },
               );
             } else {
               this.deliverTo(effect.toDeviceId, {
-                kind: "secure-server", v: 4, suite: 1, type: "host-transfer-authorized",
+                kind: "secure-server", v: 4, suite: 32, type: "host-transfer-authorized",
                 fromHostDeviceId: entry.fromHostDeviceId, authorizationId: entry.authorizationId,
                 offerMessageId: entry.offerMessageId, expiresAt: entry.expiresAt,
                 ...(entry.policyEventId !== undefined && { policyEventId: entry.policyEventId }),
@@ -685,17 +685,17 @@ class ChaosRelay {
           }
           break;
         case "backlog-end":
-          this.deliverTo(effect.toDeviceId, { kind: "secure-server", v: 4, suite: 1, type: "backlog-end", lastMessageId: effect.lastMessageId });
+          this.deliverTo(effect.toDeviceId, { kind: "secure-server", v: 4, suite: 32, type: "backlog-end", lastMessageId: effect.lastMessageId });
           break;
         case "room-state-snapshot":
           this.deliverTo(effect.toDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "room-state-snapshot",
+            kind: "secure-server", v: 4, suite: 32, type: "room-state-snapshot",
             hostDeviceId: effect.hostDeviceId, members: effect.members, pendingHostTransfer: effect.pendingHostTransfer,
           });
           break;
         case "host-transfer-authorized":
           this.deliverTo(effect.toDeviceId, {
-            kind: "secure-server", v: 4, suite: 1, type: "host-transfer-authorized",
+            kind: "secure-server", v: 4, suite: 32, type: "host-transfer-authorized",
             fromHostDeviceId: effect.fromHostDeviceId, authorizationId: effect.authorizationId,
             offerMessageId: effect.offerMessageId, expiresAt: effect.expiresAt,
             ...(effect.policyEventId !== undefined && { policyEventId: effect.policyEventId }),
@@ -703,16 +703,16 @@ class ChaosRelay {
           break;
         case "host-transfer-expired":
           for (const d of effect.deviceIds) {
-            this.deliverTo(d, { kind: "secure-server", v: 4, suite: 1, type: "host-transfer-expired", authorizationId: effect.authorizationId });
+            this.deliverTo(d, { kind: "secure-server", v: 4, suite: 32, type: "host-transfer-expired", authorizationId: effect.authorizationId });
           }
           break;
         case "fresh-admission-required":
-          this.deliverTo(effect.deviceId, { kind: "secure-server", v: 4, suite: 1, type: "fresh-admission-required", deviceId: effect.deviceId });
+          this.deliverTo(effect.deviceId, { kind: "secure-server", v: 4, suite: 32, type: "fresh-admission-required", deviceId: effect.deviceId });
           break;
         case "zombie-removal-required":
           for (const d of effect.toDeviceIds) {
             this.deliverTo(d, {
-              kind: "secure-server", v: 4, suite: 1, type: "zombie-removal-required",
+              kind: "secure-server", v: 4, suite: 32, type: "zombie-removal-required",
               deviceId: effect.deviceId, admissionCommitMessageId: effect.admissionCommitMessageId,
             });
           }
@@ -720,7 +720,7 @@ class ChaosRelay {
         case "member-lifecycle":
           for (const s of [...this.sockets]) {
             if (s.authenticated && s.deviceId) {
-              this.deliverTo(s.deviceId, { kind: "secure-server", v: 4, suite: 1, type: "member-lifecycle", deviceId: effect.deviceId, status: effect.status });
+              this.deliverTo(s.deviceId, { kind: "secure-server", v: 4, suite: 32, type: "member-lifecycle", deviceId: effect.deviceId, status: effect.status });
             }
           }
           if (effect.status === "retired") this.forceDropDevice(effect.deviceId, 1000, "membership ended");
@@ -728,14 +728,14 @@ class ChaosRelay {
         case "host-changed":
           for (const s of [...this.sockets]) {
             if (s.authenticated && s.deviceId) {
-              this.deliverTo(s.deviceId, { kind: "secure-server", v: 4, suite: 1, type: "host-changed", deviceId: effect.deviceId });
+              this.deliverTo(s.deviceId, { kind: "secure-server", v: 4, suite: 32, type: "host-changed", deviceId: effect.deviceId });
             }
           }
           break;
         case "room-retired":
           for (const s of [...this.sockets]) {
             if (s.authenticated && s.deviceId) {
-              this.deliverTo(s.deviceId, { kind: "secure-server", v: 4, suite: 1, type: "room-retired" });
+              this.deliverTo(s.deviceId, { kind: "secure-server", v: 4, suite: 32, type: "room-retired" });
               s.ws._serverClose(1000, "room retired");
             }
           }

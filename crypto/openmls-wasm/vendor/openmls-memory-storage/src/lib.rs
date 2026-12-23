@@ -1,3 +1,10 @@
+//! # OpenMLS Memory Storage
+//!
+//! This crate provides [`MemoryStorage`], which implements the OpenMLS trait
+//! [`StorageProvider`] by keeping all values in a `HashMap` in memory.
+//!
+//! This crate is for testing and prototyping only.
+
 use openmls_traits::storage::*;
 use serde::Serialize;
 use std::{collections::HashMap, sync::RwLock};
@@ -38,7 +45,9 @@ impl WipedJsonWriter {
             .bytes
             .len()
             .checked_add(additional)
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "JSON output too large"))?;
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "JSON output too large")
+            })?;
         if required <= self.bytes.capacity() {
             return Ok(());
         }
@@ -85,8 +94,6 @@ fn secure_json_to_vec<T: ?Sized + Serialize>(value: &T) -> Result<Vec<u8>, ::ser
     Ok(output.into_vec())
 }
 
-// Keep the existing call sites readable while routing every serialized storage
-// record through the wiped-growth writer above.
 mod serde_json {
     pub use ::serde_json::{from_slice, Error};
 
@@ -109,6 +116,18 @@ fn remove_value(values: &mut HashMap<Vec<u8>, Vec<u8>>, key: &[u8]) {
     if let Some((old_key, old_value)) = values.remove_entry(key) {
         wipe(old_key);
         wipe(old_value);
+    }
+}
+
+fn remove_prefix(values: &mut HashMap<Vec<u8>, Vec<u8>>, prefix: &[u8]) {
+    let keys: Vec<Vec<u8>> = values
+        .keys()
+        .filter(|key| key.starts_with(prefix))
+        .cloned()
+        .collect();
+    for mut key in keys {
+        remove_value(values, &key);
+        key.zeroize();
     }
 }
 
@@ -224,7 +243,7 @@ impl MemoryStorage {
         log::trace!("{}", std::backtrace::Backtrace::capture());
 
         // fetch value from db, falling back to an empty list if doens't exist
-        let list_bytes = values.entry(storage_key).or_insert(b"[]".to_vec());
+        let list_bytes = values.entry(storage_key).or_insert_with(|| b"[]".to_vec());
 
         // parse old value and push new data
         let mut value = value;
@@ -264,7 +283,7 @@ impl MemoryStorage {
         log::trace!("{}", std::backtrace::Backtrace::capture());
 
         // fetch value from db, falling back to an empty list if doens't exist
-        let list_bytes = values.entry(storage_key).or_insert(b"[]".to_vec());
+        let list_bytes = values.entry(storage_key).or_insert_with(|| b"[]".to_vec());
 
         // parse old value, find value to delete and remove it from list
         let mut value = value;
@@ -280,7 +299,6 @@ impl MemoryStorage {
         }
 
         // Serialize separately before erasing and replacing the predecessor.
-        // The caller's comparison value and parsed list are transient copies.
         let result = serde_json::to_vec(&list);
         value.zeroize();
         for item in &mut list {
@@ -395,8 +413,26 @@ const EPOCH_KEY_PAIRS_LABEL: &[u8] = b"EpochKeyPairs";
 // related to PublicGroup
 const TREE_LABEL: &[u8] = b"Tree";
 const GROUP_CONTEXT_LABEL: &[u8] = b"GroupContext";
-#[cfg(feature = "extensions-draft-08")]
+#[cfg(feature = "extensions-draft")]
 const APPLICATION_EXPORT_TREE_LABEL: &[u8] = b"ApplicationExportTree";
+#[cfg(feature = "virtual-clients-draft")]
+const VC_DERIVATION_EPOCH_STATE_LABEL: &[u8] = b"VcDerivationEpochState";
+// One row per (higher-level group, group epoch), stored as an epoch-tagged
+// value (see `epoch_tagged_value`) so the sweep can read the bound epoch
+// without decoding the opaque binding.
+#[cfg(feature = "virtual-clients-draft")]
+const VC_EMULATION_BINDING_LABEL: &[u8] = b"VcEmulationBinding";
+// One row per (emulation group, derivation epoch), stored as an epoch-tagged
+// value (see `epoch_tagged_value`) so the sweep can read the logged epoch
+// without decoding the opaque entry.
+#[cfg(feature = "virtual-clients-draft")]
+const VC_DERIVATION_EPOCH_LOG_ENTRY_LABEL: &[u8] = b"VcDerivationEpochLogEntry";
+#[cfg(feature = "virtual-clients-draft")]
+const VC_OPERATION_TREE_LABEL: &[u8] = b"VcOperationTree";
+#[cfg(feature = "virtual-clients-draft")]
+const RETAINED_KEY_PACKAGE_MATERIAL_LABEL: &[u8] = b"RetainedKeyPackageMaterial";
+#[cfg(feature = "virtual-clients-draft")]
+const RETAINED_KEY_PACKAGE_EPOCH_LABEL: &[u8] = b"RetainedKeyPackageEpoch";
 const INTERIM_TRANSCRIPT_HASH_LABEL: &[u8] = b"InterimTranscriptHash";
 const CONFIRMATION_TAG_LABEL: &[u8] = b"ConfirmationTag";
 
@@ -411,10 +447,11 @@ const EPOCH_SECRETS_LABEL: &[u8] = b"EpochSecrets";
 const RESUMPTION_PSK_STORE_LABEL: &[u8] = b"ResumptionPsk";
 const MESSAGE_SECRETS_LABEL: &[u8] = b"MessageSecrets";
 
+#[openmls_traits::maybe_async(AFIT)]
 impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
     type Error = MemoryStorageError;
 
-    fn queue_proposal<
+    async fn queue_proposal<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ProposalRef: traits::ProposalRef<CURRENT_VERSION>,
         QueuedProposal: traits::QueuedProposal<CURRENT_VERSION>,
@@ -437,7 +474,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(())
     }
 
-    fn write_tree<
+    async fn write_tree<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         TreeSync: traits::TreeSync<CURRENT_VERSION>,
     >(
@@ -452,7 +489,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn write_interim_transcript_hash<
+    async fn write_interim_transcript_hash<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         InterimTranscriptHash: traits::InterimTranscriptHash<CURRENT_VERSION>,
     >(
@@ -468,7 +505,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(())
     }
 
-    fn write_context<
+    async fn write_context<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         GroupContext: traits::GroupContext<CURRENT_VERSION>,
     >(
@@ -484,7 +521,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(())
     }
 
-    fn write_confirmation_tag<
+    async fn write_confirmation_tag<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ConfirmationTag: traits::ConfirmationTag<CURRENT_VERSION>,
     >(
@@ -500,7 +537,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(())
     }
 
-    fn write_signature_key_pair<
+    async fn write_signature_key_pair<
         SignaturePublicKey: traits::SignaturePublicKey<CURRENT_VERSION>,
         SignatureKeyPair: traits::SignatureKeyPair<CURRENT_VERSION>,
     >(
@@ -517,7 +554,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(())
     }
 
-    fn queued_proposal_refs<
+    async fn queued_proposal_refs<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ProposalRef: traits::ProposalRef<CURRENT_VERSION>,
     >(
@@ -527,7 +564,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.read_list(PROPOSAL_QUEUE_REFS_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn queued_proposals<
+    async fn queued_proposals<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ProposalRef: traits::ProposalRef<CURRENT_VERSION>,
         QueuedProposal: traits::QueuedProposal<CURRENT_VERSION>,
@@ -549,7 +586,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
             .collect::<Result<Vec<_>, _>>()
     }
 
-    fn tree<
+    async fn tree<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         TreeSync: traits::TreeSync<CURRENT_VERSION>,
     >(
@@ -567,7 +604,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(value)
     }
 
-    fn group_context<
+    async fn group_context<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         GroupContext: traits::GroupContext<CURRENT_VERSION>,
     >(
@@ -585,7 +622,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(value)
     }
 
-    fn interim_transcript_hash<
+    async fn interim_transcript_hash<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         InterimTranscriptHash: traits::InterimTranscriptHash<CURRENT_VERSION>,
     >(
@@ -603,7 +640,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(value)
     }
 
-    fn confirmation_tag<
+    async fn confirmation_tag<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ConfirmationTag: traits::ConfirmationTag<CURRENT_VERSION>,
     >(
@@ -621,7 +658,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(value)
     }
 
-    fn signature_key_pair<
+    async fn signature_key_pair<
         SignaturePublicKey: traits::SignaturePublicKey<CURRENT_VERSION>,
         SignatureKeyPair: traits::SignatureKeyPair<CURRENT_VERSION>,
     >(
@@ -641,7 +678,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(value)
     }
 
-    fn write_key_package<
+    async fn write_key_package<
         HashReference: traits::HashReference<CURRENT_VERSION>,
         KeyPackage: traits::KeyPackage<CURRENT_VERSION>,
     >(
@@ -658,7 +695,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(())
     }
 
-    fn write_psk<
+    async fn write_psk<
         PskId: traits::PskId<CURRENT_VERSION>,
         PskBundle: traits::PskBundle<CURRENT_VERSION>,
     >(
@@ -673,7 +710,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn write_encryption_key_pair<
+    async fn write_encryption_key_pair<
         EncryptionKey: traits::EncryptionKey<CURRENT_VERSION>,
         HpkeKeyPair: traits::HpkeKeyPair<CURRENT_VERSION>,
     >(
@@ -688,7 +725,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn key_package<
+    async fn key_package<
         KeyPackageRef: traits::HashReference<CURRENT_VERSION>,
         KeyPackage: traits::KeyPackage<CURRENT_VERSION>,
     >(
@@ -699,14 +736,17 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.read(KEY_PACKAGE_LABEL, &key)
     }
 
-    fn psk<PskBundle: traits::PskBundle<CURRENT_VERSION>, PskId: traits::PskId<CURRENT_VERSION>>(
+    async fn psk<
+        PskBundle: traits::PskBundle<CURRENT_VERSION>,
+        PskId: traits::PskId<CURRENT_VERSION>,
+    >(
         &self,
         psk_id: &PskId,
     ) -> Result<Option<PskBundle>, Self::Error> {
         self.read(PSK_LABEL, &serde_json::to_vec(&psk_id).unwrap())
     }
 
-    fn encryption_key_pair<
+    async fn encryption_key_pair<
         HpkeKeyPair: traits::HpkeKeyPair<CURRENT_VERSION>,
         EncryptionKey: traits::EncryptionKey<CURRENT_VERSION>,
     >(
@@ -719,7 +759,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn delete_signature_key_pair<
+    async fn delete_signature_key_pair<
         SignaturePublicKeuy: traits::SignaturePublicKey<CURRENT_VERSION>,
     >(
         &self,
@@ -731,7 +771,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn delete_encryption_key_pair<EncryptionKey: traits::EncryptionKey<CURRENT_VERSION>>(
+    async fn delete_encryption_key_pair<EncryptionKey: traits::EncryptionKey<CURRENT_VERSION>>(
         &self,
         public_key: &EncryptionKey,
     ) -> Result<(), Self::Error> {
@@ -741,21 +781,27 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn delete_key_package<KeyPackageRef: traits::HashReference<CURRENT_VERSION>>(
+    async fn delete_key_package<KeyPackageRef: traits::HashReference<CURRENT_VERSION>>(
         &self,
         hash_ref: &KeyPackageRef,
     ) -> Result<(), Self::Error> {
+        #[cfg(feature = "virtual-clients-draft")]
+        {
+            let serialized_ref = serde_json::to_vec(&hash_ref)?;
+            self.delete::<CURRENT_VERSION>(RETAINED_KEY_PACKAGE_MATERIAL_LABEL, &serialized_ref)?;
+            self.delete::<CURRENT_VERSION>(RETAINED_KEY_PACKAGE_EPOCH_LABEL, &serialized_ref)?;
+        }
         self.delete::<CURRENT_VERSION>(KEY_PACKAGE_LABEL, &serde_json::to_vec(&hash_ref)?)
     }
 
-    fn delete_psk<PskKey: traits::PskId<CURRENT_VERSION>>(
+    async fn delete_psk<PskKey: traits::PskId<CURRENT_VERSION>>(
         &self,
         psk_id: &PskKey,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(PSK_LABEL, &serde_json::to_vec(&psk_id)?)
     }
 
-    fn group_state<
+    async fn group_state<
         GroupState: traits::GroupState<CURRENT_VERSION>,
         GroupId: traits::GroupId<CURRENT_VERSION>,
     >(
@@ -765,7 +811,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.read(GROUP_STATE_LABEL, &serde_json::to_vec(&group_id)?)
     }
 
-    fn write_group_state<
+    async fn write_group_state<
         GroupState: traits::GroupState<CURRENT_VERSION>,
         GroupId: traits::GroupId<CURRENT_VERSION>,
     >(
@@ -780,14 +826,14 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn delete_group_state<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_group_state<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(GROUP_STATE_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn message_secrets<
+    async fn message_secrets<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         MessageSecrets: traits::MessageSecrets<CURRENT_VERSION>,
     >(
@@ -797,7 +843,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.read(MESSAGE_SECRETS_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn write_message_secrets<
+    async fn write_message_secrets<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         MessageSecrets: traits::MessageSecrets<CURRENT_VERSION>,
     >(
@@ -812,14 +858,14 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn delete_message_secrets<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_message_secrets<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(MESSAGE_SECRETS_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn resumption_psk_store<
+    async fn resumption_psk_store<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ResumptionPskStore: traits::ResumptionPskStore<CURRENT_VERSION>,
     >(
@@ -829,7 +875,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.read(RESUMPTION_PSK_STORE_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn write_resumption_psk_store<
+    async fn write_resumption_psk_store<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ResumptionPskStore: traits::ResumptionPskStore<CURRENT_VERSION>,
     >(
@@ -844,14 +890,14 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn delete_all_resumption_psk_secrets<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_all_resumption_psk_secrets<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(RESUMPTION_PSK_STORE_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn own_leaf_index<
+    async fn own_leaf_index<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         LeafNodeIndex: traits::LeafNodeIndex<CURRENT_VERSION>,
     >(
@@ -861,7 +907,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.read(OWN_LEAF_NODE_INDEX_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn write_own_leaf_index<
+    async fn write_own_leaf_index<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         LeafNodeIndex: traits::LeafNodeIndex<CURRENT_VERSION>,
     >(
@@ -876,14 +922,14 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn delete_own_leaf_index<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_own_leaf_index<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(OWN_LEAF_NODE_INDEX_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn group_epoch_secrets<
+    async fn group_epoch_secrets<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         GroupEpochSecrets: traits::GroupEpochSecrets<CURRENT_VERSION>,
     >(
@@ -893,7 +939,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.read(EPOCH_SECRETS_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn write_group_epoch_secrets<
+    async fn write_group_epoch_secrets<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         GroupEpochSecrets: traits::GroupEpochSecrets<CURRENT_VERSION>,
     >(
@@ -908,14 +954,14 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn delete_group_epoch_secrets<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_group_epoch_secrets<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(EPOCH_SECRETS_LABEL, &serde_json::to_vec(group_id)?)
     }
 
-    fn write_encryption_epoch_key_pairs<
+    async fn write_encryption_epoch_key_pairs<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         EpochKey: traits::EpochKey<CURRENT_VERSION>,
         HpkeKeyPair: traits::HpkeKeyPair<CURRENT_VERSION>,
@@ -938,7 +984,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.write::<CURRENT_VERSION>(EPOCH_KEY_PAIRS_LABEL, &key, value)
     }
 
-    fn encryption_epoch_key_pairs<
+    async fn encryption_epoch_key_pairs<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         EpochKey: traits::EpochKey<CURRENT_VERSION>,
         HpkeKeyPair: traits::HpkeKeyPair<CURRENT_VERSION>,
@@ -967,7 +1013,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(vec![])
     }
 
-    fn delete_encryption_epoch_key_pairs<
+    async fn delete_encryption_epoch_key_pairs<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         EpochKey: traits::EpochKey<CURRENT_VERSION>,
     >(
@@ -980,7 +1026,21 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.delete::<CURRENT_VERSION>(EPOCH_KEY_PAIRS_LABEL, &key)
     }
 
-    fn clear_proposal_queue<
+    async fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        // OpenMLS's `GroupId` serializes to a JSON object, which is never a
+        // prefix of another group's serialized ID.
+        let mut prefix = EPOCH_KEY_PAIRS_LABEL.to_vec();
+        prefix.extend_from_slice(&serde_json::to_vec(group_id)?);
+        let mut values = self.values.write().unwrap();
+        remove_prefix(&mut values, &prefix);
+        prefix.zeroize();
+        Ok(())
+    }
+
+    async fn clear_proposal_queue<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ProposalRef: traits::ProposalRef<CURRENT_VERSION>,
     >(
@@ -994,17 +1054,20 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         for proposal_ref in proposal_refs {
             // Delete all proposals.
             let key = serde_json::to_vec(&(group_id, proposal_ref))?;
-            remove_value(&mut values, &key);
+            let mut storage_key = build_key_from_vec::<CURRENT_VERSION>(QUEUED_PROPOSAL_LABEL, key);
+            remove_value(&mut values, &storage_key);
+            storage_key.zeroize();
         }
 
         // Delete the proposal refs from the store.
-        let key = build_key::<CURRENT_VERSION, &GroupId>(PROPOSAL_QUEUE_REFS_LABEL, group_id);
+        let mut key = build_key::<CURRENT_VERSION, &GroupId>(PROPOSAL_QUEUE_REFS_LABEL, group_id);
         remove_value(&mut values, &key);
+        key.zeroize();
 
         Ok(())
     }
 
-    fn mls_group_join_config<
+    async fn mls_group_join_config<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         MlsGroupJoinConfig: traits::MlsGroupJoinConfig<CURRENT_VERSION>,
     >(
@@ -1014,7 +1077,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.read(JOIN_CONFIG_LABEL, &serde_json::to_vec(group_id).unwrap())
     }
 
-    fn write_mls_join_config<
+    async fn write_mls_join_config<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         MlsGroupJoinConfig: traits::MlsGroupJoinConfig<CURRENT_VERSION>,
     >(
@@ -1028,7 +1091,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.write::<CURRENT_VERSION>(JOIN_CONFIG_LABEL, &key, value)
     }
 
-    fn own_leaf_nodes<
+    async fn own_leaf_nodes<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         LeafNode: traits::LeafNode<CURRENT_VERSION>,
     >(
@@ -1038,7 +1101,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.read_list(OWN_LEAF_NODES_LABEL, &serde_json::to_vec(group_id).unwrap())
     }
 
-    fn append_own_leaf_node<
+    async fn append_own_leaf_node<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         LeafNode: traits::LeafNode<CURRENT_VERSION>,
     >(
@@ -1051,28 +1114,28 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.append::<CURRENT_VERSION>(OWN_LEAF_NODES_LABEL, &key, value)
     }
 
-    fn delete_own_leaf_nodes<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_own_leaf_nodes<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(OWN_LEAF_NODES_LABEL, &serde_json::to_vec(group_id).unwrap())
     }
 
-    fn delete_group_config<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_group_config<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(JOIN_CONFIG_LABEL, &serde_json::to_vec(group_id).unwrap())
     }
 
-    fn delete_tree<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_tree<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(TREE_LABEL, &serde_json::to_vec(group_id).unwrap())
     }
 
-    fn delete_confirmation_tag<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_confirmation_tag<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
@@ -1082,14 +1145,14 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn delete_context<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_context<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
         self.delete::<CURRENT_VERSION>(GROUP_CONTEXT_LABEL, &serde_json::to_vec(group_id).unwrap())
     }
 
-    fn delete_interim_transcript_hash<GroupId: traits::GroupId<CURRENT_VERSION>>(
+    async fn delete_interim_transcript_hash<GroupId: traits::GroupId<CURRENT_VERSION>>(
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
@@ -1099,7 +1162,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    fn remove_proposal<
+    async fn remove_proposal<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ProposalRef: traits::ProposalRef<CURRENT_VERSION>,
     >(
@@ -1116,8 +1179,8 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         self.delete::<CURRENT_VERSION>(QUEUED_PROPOSAL_LABEL, &key)
     }
 
-    #[cfg(feature = "extensions-draft-08")]
-    fn write_application_export_tree<
+    #[cfg(feature = "extensions-draft")]
+    async fn write_application_export_tree<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ApplicationExportTree: traits::ApplicationExportTree<CURRENT_VERSION>,
     >(
@@ -1132,8 +1195,8 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         )
     }
 
-    #[cfg(feature = "extensions-draft-08")]
-    fn application_export_tree<
+    #[cfg(feature = "extensions-draft")]
+    async fn application_export_tree<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ApplicationExportTree: traits::ApplicationExportTree<CURRENT_VERSION>,
     >(
@@ -1151,8 +1214,8 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         Ok(value)
     }
 
-    #[cfg(feature = "extensions-draft-08")]
-    fn delete_application_export_tree<
+    #[cfg(feature = "extensions-draft")]
+    async fn delete_application_export_tree<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ApplicationExportTree: traits::ApplicationExportTree<CURRENT_VERSION>,
     >(
@@ -1164,6 +1227,376 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
             &serde_json::to_vec(group_id).unwrap(),
         )
     }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn write_vc_derivation_epoch_state<
+        EpochId: traits::VcEpochId<CURRENT_VERSION>,
+        VcDerivationEpochState: traits::VcDerivationEpochState<CURRENT_VERSION>,
+    >(
+        &self,
+        epoch_id: &EpochId,
+        vc_derivation_epoch_state: &VcDerivationEpochState,
+    ) -> Result<(), Self::Error> {
+        self.write::<CURRENT_VERSION>(
+            VC_DERIVATION_EPOCH_STATE_LABEL,
+            &serde_json::to_vec(epoch_id).unwrap(),
+            serde_json::to_vec(vc_derivation_epoch_state).unwrap(),
+        )
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn vc_derivation_epoch_state<
+        EpochId: traits::VcEpochId<CURRENT_VERSION>,
+        VcDerivationEpochState: traits::VcDerivationEpochState<CURRENT_VERSION>,
+    >(
+        &self,
+        epoch_id: &EpochId,
+    ) -> Result<Option<VcDerivationEpochState>, Self::Error> {
+        let values = self.values.read().unwrap();
+        let key = build_key::<CURRENT_VERSION, &EpochId>(VC_DERIVATION_EPOCH_STATE_LABEL, epoch_id);
+        let Some(value) = values.get(&key) else {
+            return Ok(None);
+        };
+        Ok(serde_json::from_slice(value).unwrap())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn delete_unreferenced_vc_derivation_epoch_states<
+        EpochId: traits::VcEpochId<CURRENT_VERSION>,
+    >(
+        &self,
+    ) -> Result<Vec<EpochId>, Self::Error> {
+        // Hold the write lock across the reference checks and the deletions so
+        // a material, binding, or log entry stored concurrently cannot be
+        // orphaned.
+        let mut values = self.values.write().unwrap();
+        let version_suffix = u16::to_be_bytes(CURRENT_VERSION);
+        // A state or tree row alone makes an epoch a candidate, so a sweep
+        // also collects rows a crashed registration left behind.
+        let mut candidates: std::collections::BTreeSet<Vec<u8>> = std::collections::BTreeSet::new();
+        for key in values.keys() {
+            for label in [VC_DERIVATION_EPOCH_STATE_LABEL, VC_OPERATION_TREE_LABEL] {
+                if key.starts_with(label) && key.len() > label.len() + version_suffix.len() {
+                    candidates.insert(key[label.len()..key.len() - version_suffix.len()].to_vec());
+                }
+            }
+        }
+        let mut deleted = Vec::new();
+        for serialized_epoch_id in candidates {
+            let referenced = any_entry_under_label(
+                &values,
+                RETAINED_KEY_PACKAGE_EPOCH_LABEL,
+                &serialized_epoch_id,
+            ) || any_epoch_tagged_under_label(
+                &values,
+                VC_DERIVATION_EPOCH_LOG_ENTRY_LABEL,
+                &serialized_epoch_id,
+            )? || any_epoch_tagged_under_label(
+                &values,
+                VC_EMULATION_BINDING_LABEL,
+                &serialized_epoch_id,
+            )?;
+            if referenced {
+                continue;
+            }
+            values.remove(&build_key_from_vec::<CURRENT_VERSION>(
+                VC_DERIVATION_EPOCH_STATE_LABEL,
+                serialized_epoch_id.clone(),
+            ));
+            values.remove(&build_key_from_vec::<CURRENT_VERSION>(
+                VC_OPERATION_TREE_LABEL,
+                serialized_epoch_id.clone(),
+            ));
+            deleted.push(serde_json::from_slice(&serialized_epoch_id)?);
+        }
+        Ok(deleted)
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn write_vc_emulation_binding<
+        GroupId: traits::GroupId<CURRENT_VERSION>,
+        EpochKey: traits::EpochKey<CURRENT_VERSION>,
+        EpochId: traits::VcEpochId<CURRENT_VERSION>,
+        VcEmulationBinding: traits::VcEmulationBinding<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+        group_epoch: &EpochKey,
+        epoch_id: &EpochId,
+        binding: &VcEmulationBinding,
+    ) -> Result<(), Self::Error> {
+        let key = build_composite_key::<CURRENT_VERSION>(
+            VC_EMULATION_BINDING_LABEL,
+            &serde_json::to_vec(group_id)?,
+            &serde_json::to_vec(group_epoch)?,
+        );
+        let value = epoch_tagged_value(
+            &serde_json::to_vec(epoch_id)?,
+            &serde_json::to_vec(binding)?,
+        )?;
+        let mut values = self.values.write().unwrap();
+        values.insert(key, value);
+        Ok(())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn vc_emulation_binding<
+        GroupId: traits::GroupId<CURRENT_VERSION>,
+        EpochKey: traits::EpochKey<CURRENT_VERSION>,
+        VcEmulationBinding: traits::VcEmulationBinding<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+        group_epoch: &EpochKey,
+    ) -> Result<Option<VcEmulationBinding>, Self::Error> {
+        let key = build_composite_key::<CURRENT_VERSION>(
+            VC_EMULATION_BINDING_LABEL,
+            &serde_json::to_vec(group_id)?,
+            &serde_json::to_vec(group_epoch)?,
+        );
+        let values = self.values.read().unwrap();
+        let Some(value) = values.get(&key) else {
+            return Ok(None);
+        };
+        let (_, serialized_binding) = decode_epoch_tagged_value(value)?;
+        Ok(Some(serde_json::from_slice(&serialized_binding)?))
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn vc_emulation_bindings<
+        GroupId: traits::GroupId<CURRENT_VERSION>,
+        VcEmulationBinding: traits::VcEmulationBinding<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<Vec<VcEmulationBinding>, Self::Error> {
+        let mut prefix = VC_EMULATION_BINDING_LABEL.to_vec();
+        prefix.extend_from_slice(&serde_json::to_vec(group_id)?);
+        let values = self.values.read().unwrap();
+        let mut bindings = Vec::new();
+        for (key, value) in values.iter() {
+            if !key.starts_with(&prefix) {
+                continue;
+            }
+            let (_, serialized_binding) = decode_epoch_tagged_value(value)?;
+            bindings.push(serde_json::from_slice(&serialized_binding)?);
+        }
+        Ok(bindings)
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn delete_vc_emulation_bindings<
+        GroupId: traits::GroupId<CURRENT_VERSION>,
+        EpochKey: traits::EpochKey<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+        group_epochs: &[EpochKey],
+    ) -> Result<(), Self::Error> {
+        let serialized_group_id = serde_json::to_vec(group_id)?;
+        let mut values = self.values.write().unwrap();
+        for group_epoch in group_epochs {
+            let key = build_composite_key::<CURRENT_VERSION>(
+                VC_EMULATION_BINDING_LABEL,
+                &serialized_group_id,
+                &serde_json::to_vec(group_epoch)?,
+            );
+            values.remove(&key);
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn delete_all_vc_emulation_bindings<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        let mut prefix = VC_EMULATION_BINDING_LABEL.to_vec();
+        prefix.extend_from_slice(&serde_json::to_vec(group_id)?);
+        let mut values = self.values.write().unwrap();
+        values.retain(|key, _| !key.starts_with(&prefix));
+        Ok(())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn write_vc_derivation_epoch_log_entry<
+        GroupId: traits::GroupId<CURRENT_VERSION>,
+        EpochId: traits::VcEpochId<CURRENT_VERSION>,
+        VcDerivationEpochLogEntry: traits::VcDerivationEpochLogEntry<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+        epoch_id: &EpochId,
+        entry: &VcDerivationEpochLogEntry,
+    ) -> Result<(), Self::Error> {
+        let serialized_epoch_id = serde_json::to_vec(epoch_id)?;
+        let key = build_composite_key::<CURRENT_VERSION>(
+            VC_DERIVATION_EPOCH_LOG_ENTRY_LABEL,
+            &serde_json::to_vec(group_id)?,
+            &serialized_epoch_id,
+        );
+        let value = epoch_tagged_value(&serialized_epoch_id, &serde_json::to_vec(entry)?)?;
+        let mut values = self.values.write().unwrap();
+        values.insert(key, value);
+        Ok(())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn vc_derivation_epoch_log_entries<
+        GroupId: traits::GroupId<CURRENT_VERSION>,
+        VcDerivationEpochLogEntry: traits::VcDerivationEpochLogEntry<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<Vec<VcDerivationEpochLogEntry>, Self::Error> {
+        let mut prefix = VC_DERIVATION_EPOCH_LOG_ENTRY_LABEL.to_vec();
+        prefix.extend_from_slice(&serde_json::to_vec(group_id)?);
+        let values = self.values.read().unwrap();
+        let mut entries = Vec::new();
+        for (key, value) in values.iter() {
+            if !key.starts_with(&prefix) {
+                continue;
+            }
+            let (_, serialized_entry) = decode_epoch_tagged_value(value)?;
+            entries.push(serde_json::from_slice(&serialized_entry)?);
+        }
+        Ok(entries)
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn delete_vc_derivation_epoch_log_entries<
+        GroupId: traits::GroupId<CURRENT_VERSION>,
+        EpochId: traits::VcEpochId<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+        epoch_ids: &[EpochId],
+    ) -> Result<(), Self::Error> {
+        let serialized_group_id = serde_json::to_vec(group_id)?;
+        let mut values = self.values.write().unwrap();
+        for epoch_id in epoch_ids {
+            let key = build_composite_key::<CURRENT_VERSION>(
+                VC_DERIVATION_EPOCH_LOG_ENTRY_LABEL,
+                &serialized_group_id,
+                &serde_json::to_vec(epoch_id)?,
+            );
+            values.remove(&key);
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn delete_vc_derivation_epoch_log<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        let mut prefix = VC_DERIVATION_EPOCH_LOG_ENTRY_LABEL.to_vec();
+        prefix.extend_from_slice(&serde_json::to_vec(group_id)?);
+        let mut values = self.values.write().unwrap();
+        values.retain(|key, _| !key.starts_with(&prefix));
+        Ok(())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn write_vc_operation_tree<
+        EpochId: traits::VcEpochId<CURRENT_VERSION>,
+        VcOperationTree: traits::VcOperationTree<CURRENT_VERSION>,
+    >(
+        &self,
+        epoch_id: &EpochId,
+        vc_operation_tree: &VcOperationTree,
+    ) -> Result<(), Self::Error> {
+        self.write::<CURRENT_VERSION>(
+            VC_OPERATION_TREE_LABEL,
+            &serde_json::to_vec(epoch_id).unwrap(),
+            serde_json::to_vec(vc_operation_tree).unwrap(),
+        )
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn vc_operation_tree<
+        EpochId: traits::VcEpochId<CURRENT_VERSION>,
+        VcOperationTree: traits::VcOperationTree<CURRENT_VERSION>,
+    >(
+        &self,
+        epoch_id: &EpochId,
+    ) -> Result<Option<VcOperationTree>, Self::Error> {
+        let values = self.values.read().unwrap();
+        let key = build_key::<CURRENT_VERSION, &EpochId>(VC_OPERATION_TREE_LABEL, epoch_id);
+        let Some(value) = values.get(&key) else {
+            return Ok(None);
+        };
+        Ok(serde_json::from_slice(value).unwrap())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn write_retained_key_package_material_batch<
+        EpochId: traits::VcEpochId<CURRENT_VERSION>,
+        VcOperationTree: traits::VcOperationTree<CURRENT_VERSION>,
+        KeyPackageRef: traits::HashReference<CURRENT_VERSION>,
+        RetainedKeyPackageMaterial: traits::RetainedKeyPackageMaterial<CURRENT_VERSION>,
+    >(
+        &self,
+        epoch_id: &EpochId,
+        operation_tree: &VcOperationTree,
+        materials: &[(KeyPackageRef, RetainedKeyPackageMaterial)],
+    ) -> Result<(), Self::Error> {
+        let serialized_epoch_id = serde_json::to_vec(epoch_id)?;
+        // Take the write lock once so the advanced tree and all materials are
+        // written together. A reader cannot observe an advanced tree without
+        // the materials it produced.
+        let mut values = self.values.write().unwrap();
+        let tree_key = build_key_from_vec::<CURRENT_VERSION>(
+            VC_OPERATION_TREE_LABEL,
+            serialized_epoch_id.clone(),
+        );
+        values.insert(tree_key, serde_json::to_vec(operation_tree)?);
+        for (hash_ref, record) in materials {
+            let serialized_ref = serde_json::to_vec(hash_ref)?;
+            let material_key = build_key_from_vec::<CURRENT_VERSION>(
+                RETAINED_KEY_PACKAGE_MATERIAL_LABEL,
+                serialized_ref.clone(),
+            );
+            values.insert(material_key, serde_json::to_vec(record)?);
+            let epoch_tag_key = build_key_from_vec::<CURRENT_VERSION>(
+                RETAINED_KEY_PACKAGE_EPOCH_LABEL,
+                serialized_ref,
+            );
+            values.insert(epoch_tag_key, serialized_epoch_id.clone());
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn retained_key_package_material<
+        KeyPackageRef: traits::HashReference<CURRENT_VERSION>,
+        RetainedKeyPackageMaterial: traits::RetainedKeyPackageMaterial<CURRENT_VERSION>,
+    >(
+        &self,
+        hash_ref: &KeyPackageRef,
+    ) -> Result<Option<RetainedKeyPackageMaterial>, Self::Error> {
+        let values = self.values.read().unwrap();
+        let key = build_key::<CURRENT_VERSION, &KeyPackageRef>(
+            RETAINED_KEY_PACKAGE_MATERIAL_LABEL,
+            hash_ref,
+        );
+        let Some(value) = values.get(&key) else {
+            return Ok(None);
+        };
+        Ok(serde_json::from_slice(value).unwrap())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn delete_retained_key_package_material<
+        KeyPackageRef: traits::HashReference<CURRENT_VERSION>,
+    >(
+        &self,
+        hash_ref: &KeyPackageRef,
+    ) -> Result<(), Self::Error> {
+        let serialized_ref = serde_json::to_vec(hash_ref)?;
+        self.delete::<CURRENT_VERSION>(RETAINED_KEY_PACKAGE_MATERIAL_LABEL, &serialized_ref)?;
+        self.delete::<CURRENT_VERSION>(RETAINED_KEY_PACKAGE_EPOCH_LABEL, &serialized_ref)
+    }
 }
 
 /// Build a key with version and label.
@@ -1172,6 +1605,70 @@ fn build_key_from_vec<const V: u16>(label: &[u8], key: Vec<u8>) -> Vec<u8> {
     key_out.extend_from_slice(&key);
     key_out.extend_from_slice(&u16::to_be_bytes(V));
     key_out
+}
+
+/// Whether any entry stored under `label` holds exactly `serialized_value`.
+/// The entries that reference a derivation epoch by id are stored this way,
+/// one per referrer, so this answers whether a referrer of that kind is left.
+#[cfg(feature = "virtual-clients-draft")]
+fn any_entry_under_label(
+    values: &HashMap<Vec<u8>, Vec<u8>>,
+    label: &[u8],
+    serialized_value: &[u8],
+) -> bool {
+    values
+        .iter()
+        .any(|(key, value)| key.starts_with(label) && value == serialized_value)
+}
+
+/// Build a key from a label and two serialized key parts, with the version
+/// appended. Used for the rows keyed by a group id plus a second key (log
+/// entries, emulation bindings).
+#[cfg(feature = "virtual-clients-draft")]
+fn build_composite_key<const V: u16>(label: &[u8], first: &[u8], second: &[u8]) -> Vec<u8> {
+    let mut key = label.to_vec();
+    key.extend_from_slice(first);
+    key.extend_from_slice(second);
+    key.extend_from_slice(&u16::to_be_bytes(V));
+    key
+}
+
+/// Encode an opaque entity value next to the serialized derivation epoch id it
+/// references, so the sweep can check the reference without decoding the
+/// entity.
+#[cfg(feature = "virtual-clients-draft")]
+fn epoch_tagged_value(
+    serialized_epoch_id: &[u8],
+    serialized_entity: &[u8],
+) -> Result<Vec<u8>, serde_json::Error> {
+    serde_json::to_vec(&(serialized_epoch_id, serialized_entity))
+}
+
+/// Split an epoch-tagged value (see [`epoch_tagged_value`]) back into the
+/// serialized epoch id and the serialized entity.
+#[cfg(feature = "virtual-clients-draft")]
+fn decode_epoch_tagged_value(value: &[u8]) -> Result<(Vec<u8>, Vec<u8>), serde_json::Error> {
+    serde_json::from_slice(value)
+}
+
+/// Whether any epoch-tagged value stored under `label` references the
+/// derivation epoch with the given serialized id.
+#[cfg(feature = "virtual-clients-draft")]
+fn any_epoch_tagged_under_label(
+    values: &HashMap<Vec<u8>, Vec<u8>>,
+    label: &[u8],
+    serialized_epoch_id: &[u8],
+) -> Result<bool, serde_json::Error> {
+    for (key, value) in values.iter() {
+        if !key.starts_with(label) {
+            continue;
+        }
+        let (epoch_id, _) = decode_epoch_tagged_value(value)?;
+        if epoch_id == serialized_epoch_id {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Build a key with version and label.

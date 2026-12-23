@@ -1,11 +1,10 @@
 use std::sync::RwLock;
 
-use aes_gcm::{
-    aead::{Aead, Payload},
-    Aes128Gcm, Aes256Gcm, KeyInit,
+use chacha20poly1305::{
+    aead::{Aead, KeyInit, Payload},
+    ChaCha20Poly1305,
 };
-use chacha20poly1305::ChaCha20Poly1305;
-use ed25519_dalek::Signer;
+use getrandom::SysRng;
 use hkdf::Hkdf;
 use hpke::Hpke;
 use hpke_rs_crypto::types as hpke_types;
@@ -18,10 +17,11 @@ use openmls_traits::{
         HpkeCiphertext, HpkeConfig, HpkeKdfType, HpkeKemType, HpkeKeyPair, SignatureScheme,
     },
 };
-use rand::{RngCore, SeedableRng};
-use sha2::{Digest, Sha256, Sha384, Sha512};
+use rand_core::{SeedableRng as _, TryRng as _, UnwrapErr};
+use sha2::{Digest, Sha384};
 use tls_codec::SecretVLBytes;
-use zeroize::Zeroize;
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+use zeroize::Zeroize as _;
 
 use crate::hmac;
 
@@ -30,8 +30,6 @@ pub struct RustCrypto {
     rng: RwLock<rand_chacha::ChaCha20Rng>,
 }
 
-// For testing we want to clone.
-// But really we just create a new Rng.
 #[cfg(feature = "test-utils")]
 impl Clone for RustCrypto {
     fn clone(&self) -> Self {
@@ -42,37 +40,110 @@ impl Clone for RustCrypto {
 impl Default for RustCrypto {
     fn default() -> Self {
         Self {
-            rng: RwLock::new(rand_chacha::ChaCha20Rng::from_entropy()),
+            rng: RwLock::new(rand_chacha::ChaCha20Rng::from_rng(&mut UnwrapErr(SysRng))),
         }
     }
 }
 
+#[inline(always)]
+fn validate_hpke_config(config: HpkeConfig) -> Result<(), CryptoError> {
+    #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+    if matches!(
+        config,
+        HpkeConfig(
+            HpkeKemType::XWingKemDraft6,
+            HpkeKdfType::HkdfSha384,
+            HpkeAeadType::ChaCha20Poly1305,
+        )
+    ) {
+        return Ok(());
+    }
+    let _ = config;
+    Err(CryptoError::UnsupportedCiphersuite)
+}
+
+#[inline(always)]
+fn hpke_from_config(config: HpkeConfig) -> Result<Hpke<HpkeRustCrypto>, CryptoError> {
+    validate_hpke_config(config)?;
+    Ok(Hpke::<HpkeRustCrypto>::new(
+        hpke::Mode::Base,
+        hpke_types::KemAlgorithm::XWingDraft06,
+        hpke_types::KdfAlgorithm::HkdfSha384,
+        hpke_types::AeadAlgorithm::ChaCha20Poly1305,
+    ))
+}
+
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+#[inline(never)]
+fn ml_dsa44_key_gen(
+    rng: &RwLock<rand_chacha::ChaCha20Rng>,
+) -> Result<(Vec<u8>, Vec<u8>), CryptoError> {
+    use ml_dsa::{Generate, Keypair};
+    let sk = {
+        let mut rng = rng
+            .write()
+            .map_err(|_| CryptoError::InsufficientRandomness)?;
+        ml_dsa::SigningKey::<ml_dsa::MlDsa44>::generate_from_rng(&mut *rng)
+    };
+    let pk = sk.verifying_key().encode().to_vec();
+    let mut seed = sk.to_seed();
+    let sk_bytes = seed.to_vec();
+    seed.zeroize();
+    Ok((sk_bytes, pk))
+}
+
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+#[inline(never)]
+fn ml_dsa44_verify(data: &[u8], pk: &[u8], signature: &[u8]) -> Result<(), CryptoError> {
+    use ml_dsa::Verifier;
+    let encoded_key: &ml_dsa::EncodedVerifyingKey<ml_dsa::MlDsa44> =
+        pk.try_into().map_err(|_| CryptoError::InvalidLength)?;
+    let encoded_signature: &ml_dsa::EncodedSignature<ml_dsa::MlDsa44> = signature
+        .try_into()
+        .map_err(|_| CryptoError::InvalidLength)?;
+    let key = ml_dsa::VerifyingKey::<ml_dsa::MlDsa44>::decode(encoded_key);
+    let signature = ml_dsa::Signature::<ml_dsa::MlDsa44>::decode(encoded_signature)
+        .ok_or(CryptoError::InvalidSignature)?;
+    key.verify(data, &signature)
+        .map_err(|_| CryptoError::InvalidSignature)
+}
+
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+#[inline(never)]
+fn ml_dsa44_sign(data: &[u8], key: &[u8]) -> Result<Vec<u8>, CryptoError> {
+    use ml_dsa::Signer;
+    let seed: &ml_dsa::Seed = key.try_into().map_err(|_| CryptoError::InvalidLength)?;
+    let k = ml_dsa::SigningKey::<ml_dsa::MlDsa44>::from_seed(seed);
+    let signature = k.sign(data);
+    Ok(signature.encode().to_vec())
+}
 
 impl OpenMlsCrypto for RustCrypto {
     fn supports(&self, ciphersuite: Ciphersuite) -> Result<(), CryptoError> {
-        match ciphersuite {
-            Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519 => Ok(()),
-            _ => Err(CryptoError::UnsupportedCiphersuite),
+        #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+        if ciphersuite == Ciphersuite::MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44 {
+            return Ok(());
         }
+        let _ = ciphersuite;
+        Err(CryptoError::UnsupportedCiphersuite)
     }
 
     fn supported_ciphersuites(&self) -> Vec<Ciphersuite> {
         vec![
-            Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
+            #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+            Ciphersuite::MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44,
         ]
     }
 
     fn hkdf_extract(
         &self,
-        hash_type: openmls_traits::types::HashType,
+        hash_type: HashType,
         salt: &[u8],
         ikm: &[u8],
-    ) -> Result<SecretVLBytes, openmls_traits::types::CryptoError> {
-        #[allow(deprecated)]
+    ) -> Result<SecretVLBytes, CryptoError> {
         match hash_type {
-            HashType::Sha2_256 => Ok(Hkdf::<Sha256>::extract(Some(salt), ikm).0.as_slice().into()),
             HashType::Sha2_384 => Ok(Hkdf::<Sha384>::extract(Some(salt), ikm).0.as_slice().into()),
-            HashType::Sha2_512 => Ok(Hkdf::<Sha512>::extract(Some(salt), ikm).0.as_slice().into()),
+            _ => Err(CryptoError::UnsupportedHashAlgorithm),
         }
     }
 
@@ -87,28 +158,12 @@ impl OpenMlsCrypto for RustCrypto {
 
     fn hkdf_expand(
         &self,
-        hash_type: openmls_traits::types::HashType,
+        hash_type: HashType,
         prk: &[u8],
         info: &[u8],
         okm_len: usize,
-    ) -> Result<SecretVLBytes, openmls_traits::types::CryptoError> {
+    ) -> Result<SecretVLBytes, CryptoError> {
         match hash_type {
-            HashType::Sha2_256 => {
-                let hkdf = Hkdf::<Sha256>::from_prk(prk)
-                    .map_err(|_| CryptoError::HkdfOutputLengthInvalid)?;
-                let mut okm = vec![0u8; okm_len];
-                hkdf.expand(info, &mut okm)
-                    .map_err(|_| CryptoError::HkdfOutputLengthInvalid)?;
-                Ok(okm.into())
-            }
-            HashType::Sha2_512 => {
-                let hkdf = Hkdf::<Sha512>::from_prk(prk)
-                    .map_err(|_| CryptoError::HkdfOutputLengthInvalid)?;
-                let mut okm = vec![0u8; okm_len];
-                hkdf.expand(info, &mut okm)
-                    .map_err(|_| CryptoError::HkdfOutputLengthInvalid)?;
-                Ok(okm.into())
-            }
             HashType::Sha2_384 => {
                 let hkdf = Hkdf::<Sha384>::from_prk(prk)
                     .map_err(|_| CryptoError::HkdfOutputLengthInvalid)?;
@@ -117,149 +172,100 @@ impl OpenMlsCrypto for RustCrypto {
                     .map_err(|_| CryptoError::HkdfOutputLengthInvalid)?;
                 Ok(okm.into())
             }
+            _ => Err(CryptoError::UnsupportedHashAlgorithm),
         }
     }
 
-    fn hash(
-        &self,
-        hash_type: openmls_traits::types::HashType,
-        data: &[u8],
-    ) -> Result<Vec<u8>, openmls_traits::types::CryptoError> {
-        #[allow(deprecated)]
+    fn hash(&self, hash_type: HashType, data: &[u8]) -> Result<Vec<u8>, CryptoError> {
         match hash_type {
-            HashType::Sha2_256 => Ok(Sha256::digest(data).as_slice().into()),
             HashType::Sha2_384 => Ok(Sha384::digest(data).as_slice().into()),
-            HashType::Sha2_512 => Ok(Sha512::digest(data).as_slice().into()),
+            _ => Err(CryptoError::UnsupportedHashAlgorithm),
         }
     }
 
     fn aead_encrypt(
         &self,
-        alg: openmls_traits::types::AeadType,
+        alg: AeadType,
         key: &[u8],
         data: &[u8],
         nonce: &[u8],
         aad: &[u8],
-    ) -> Result<Vec<u8>, openmls_traits::types::CryptoError> {
+    ) -> Result<Vec<u8>, CryptoError> {
         match alg {
-            AeadType::Aes128Gcm => {
-                let aes =
-                    Aes128Gcm::new_from_slice(key).map_err(|_| CryptoError::CryptoLibraryError)?;
-                aes.encrypt(nonce.into(), Payload { msg: data, aad })
-                    .map(|r| r.as_slice().into())
-                    .map_err(|_| CryptoError::CryptoLibraryError)
-            }
-            AeadType::Aes256Gcm => {
-                let aes =
-                    Aes256Gcm::new_from_slice(key).map_err(|_| CryptoError::CryptoLibraryError)?;
-                aes.encrypt(nonce.into(), Payload { msg: data, aad })
-                    .map(|r| r.as_slice().into())
-                    .map_err(|_| CryptoError::CryptoLibraryError)
-            }
             AeadType::ChaCha20Poly1305 => {
                 let chacha_poly = ChaCha20Poly1305::new_from_slice(key)
                     .map_err(|_| CryptoError::CryptoLibraryError)?;
+                let nonce = nonce.try_into().map_err(|_| CryptoError::InvalidLength)?;
                 chacha_poly
-                    .encrypt(nonce.into(), Payload { msg: data, aad })
+                    .encrypt(nonce, Payload { msg: data, aad })
                     .map(|r| r.as_slice().into())
                     .map_err(|_| CryptoError::CryptoLibraryError)
             }
+            _ => Err(CryptoError::UnsupportedAeadAlgorithm),
         }
     }
 
     fn aead_decrypt(
         &self,
-        alg: openmls_traits::types::AeadType,
+        alg: AeadType,
         key: &[u8],
         ct_tag: &[u8],
         nonce: &[u8],
         aad: &[u8],
-    ) -> Result<Vec<u8>, openmls_traits::types::CryptoError> {
+    ) -> Result<Vec<u8>, CryptoError> {
         match alg {
-            AeadType::Aes128Gcm => {
-                let aes =
-                    Aes128Gcm::new_from_slice(key).map_err(|_| CryptoError::CryptoLibraryError)?;
-                aes.decrypt(nonce.into(), Payload { msg: ct_tag, aad })
-                    .map(|r| r.as_slice().into())
-                    .map_err(|_| CryptoError::AeadDecryptionError)
-            }
-            AeadType::Aes256Gcm => {
-                let aes =
-                    Aes256Gcm::new_from_slice(key).map_err(|_| CryptoError::CryptoLibraryError)?;
-                aes.decrypt(nonce.into(), Payload { msg: ct_tag, aad })
-                    .map(|r| r.as_slice().into())
-                    .map_err(|_| CryptoError::AeadDecryptionError)
-            }
             AeadType::ChaCha20Poly1305 => {
                 let chacha_poly = ChaCha20Poly1305::new_from_slice(key)
                     .map_err(|_| CryptoError::CryptoLibraryError)?;
+                let nonce = nonce.try_into().map_err(|_| CryptoError::InvalidLength)?;
                 chacha_poly
-                    .decrypt(nonce.into(), Payload { msg: ct_tag, aad })
+                    .decrypt(nonce, Payload { msg: ct_tag, aad })
                     .map(|r| r.as_slice().into())
                     .map_err(|_| CryptoError::AeadDecryptionError)
             }
+            _ => Err(CryptoError::UnsupportedAeadAlgorithm),
         }
     }
 
     fn signature_key_gen(
         &self,
-        alg: openmls_traits::types::SignatureScheme,
-    ) -> Result<(Vec<u8>, Vec<u8>), openmls_traits::types::CryptoError> {
-        match alg {
-            SignatureScheme::ED25519 => {
-                let mut rng = self
-                    .rng
-                    .write()
-                    .map_err(|_| CryptoError::InsufficientRandomness)?;
-                let mut seed = [0u8; ed25519_dalek::SECRET_KEY_LENGTH];
-                rng.fill_bytes(&mut seed);
-                let sk = ed25519_dalek::SigningKey::from_bytes(&seed);
-                seed.zeroize();
-                let pk = sk.verifying_key().to_bytes().into();
-                Ok((sk.to_bytes().into(), pk))
-            }
-            _ => Err(CryptoError::UnsupportedSignatureScheme),
+        alg: SignatureScheme,
+    ) -> Result<(Vec<u8>, Vec<u8>), CryptoError> {
+        #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+        if alg == SignatureScheme::MLDSA44 {
+            return ml_dsa44_key_gen(&self.rng);
         }
+        let _ = alg;
+        Err(CryptoError::UnsupportedSignatureScheme)
     }
 
     fn verify_signature(
         &self,
-        alg: openmls_traits::types::SignatureScheme,
+        alg: SignatureScheme,
         data: &[u8],
         pk: &[u8],
         signature: &[u8],
-    ) -> Result<(), openmls_traits::types::CryptoError> {
-        match alg {
-            SignatureScheme::ED25519 => {
-                let k = ed25519_dalek::VerifyingKey::try_from(pk)
-                    .map_err(|_| CryptoError::CryptoLibraryError)?;
-                if signature.len() != ed25519_dalek::SIGNATURE_LENGTH {
-                    return Err(CryptoError::CryptoLibraryError);
-                }
-                let mut sig = [0u8; ed25519_dalek::SIGNATURE_LENGTH];
-                sig.clone_from_slice(signature);
-                k.verify_strict(data, &ed25519_dalek::Signature::from(sig))
-                    .map_err(|_| CryptoError::InvalidSignature)
-            }
-            _ => Err(CryptoError::UnsupportedSignatureScheme),
+    ) -> Result<(), CryptoError> {
+        #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+        if alg == SignatureScheme::MLDSA44 {
+            return ml_dsa44_verify(data, pk, signature);
         }
+        let _ = (alg, data, pk, signature);
+        Err(CryptoError::UnsupportedSignatureScheme)
     }
 
     fn sign(
         &self,
-        alg: openmls_traits::types::SignatureScheme,
+        alg: SignatureScheme,
         data: &[u8],
         key: &[u8],
-    ) -> Result<Vec<u8>, openmls_traits::types::CryptoError> {
-        match alg {
-            SignatureScheme::ED25519 => {
-                let k = ed25519_dalek::SigningKey::try_from(key)
-                    .map_err(|_| CryptoError::CryptoLibraryError)?;
-                let signature = k.sign(data);
-                Ok(signature.to_bytes().into())
-            }
-            _ => Err(CryptoError::UnsupportedSignatureScheme),
+    ) -> Result<Vec<u8>, CryptoError> {
+        #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+        if alg == SignatureScheme::MLDSA44 {
+            return ml_dsa44_sign(data, key);
         }
+        let _ = (alg, data, key);
+        Err(CryptoError::UnsupportedSignatureScheme)
     }
 
     fn hpke_seal(
@@ -356,21 +362,6 @@ impl OpenMlsCrypto for RustCrypto {
             public: kp.1.as_slice().into(),
         })
     }
-}
-
-fn hpke_from_config(config: HpkeConfig) -> Result<Hpke<HpkeRustCrypto>, CryptoError> {
-    if config.0 != HpkeKemType::DhKem25519
-        || config.1 != HpkeKdfType::HkdfSha256
-        || config.2 != HpkeAeadType::AesGcm128
-    {
-        return Err(CryptoError::UnsupportedCiphersuite);
-    }
-    Ok(Hpke::<HpkeRustCrypto>::new(
-        hpke::Mode::Base,
-        hpke_types::KemAlgorithm::DhKem25519,
-        hpke_types::KdfAlgorithm::HkdfSha256,
-        hpke_types::AeadAlgorithm::Aes128Gcm,
-    ))
 }
 
 impl OpenMlsRand for RustCrypto {

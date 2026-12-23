@@ -30,6 +30,7 @@ fi
 mkdir -p "${OUTPUT_DIRECTORY}"
 PINNED_CARGO="$(rustup which --toolchain "${PINNED_TOOLCHAIN}" cargo)"
 PINNED_RUSTC="$(rustup which --toolchain "${PINNED_TOOLCHAIN}" rustc)"
+RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }--cfg getrandom_backend=\"wasm_js\"" \
 RUSTC="${PINNED_RUSTC}" "${PINNED_CARGO}" build \
   --manifest-path "${CRATE_DIRECTORY}/Cargo.toml" \
   --target-dir "${BUILD_TARGET_DIRECTORY}" \

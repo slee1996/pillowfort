@@ -14,18 +14,20 @@ const AES_GCM_TAG_BYTES = 16;
 const WRAP_MAGIC = new TextEncoder().encode("PFMLSWR1");
 const WRAP_VERSION = 1;
 const PROTOCOL_VERSION = 4;
-const CIPHERSUITE = 1;
+const CIPHERSUITE = 32;
 const WRAP_HEADER_BYTES = 8 + 2 + 2 + 2 + ROOM_BINDING_BYTES + WRAP_SALT_BYTES + WRAP_NONCE_BYTES + 4;
-const MAX_PERSISTED_SNAPSHOT_BYTES = 8 * 1024 * 1024;
+const MAX_PERSISTED_SNAPSHOT_BYTES = 16 * 1024 * 1024;
 const MAX_RAW_SNAPSHOT_BYTES = MAX_PERSISTED_SNAPSHOT_BYTES - WRAP_HEADER_BYTES - AES_GCM_TAG_BYTES;
-const MAX_MLS_MESSAGE_BYTES = 64 * 1024;
+const MAX_MLS_MESSAGE_BYTES = 128 * 1024;
+const MAX_RATCHET_TREE_BYTES = 256 * 1024;
+const MAX_SIGNATURE_PAYLOAD_BYTES = 64 * 1024;
 const MAX_KEY_PACKAGE_BYTES = 16 * 1024;
 const MAX_APPLICATION_BYTES = 60 * 1024;
 const NO_SENDER = 0xffff_ffff;
 const WRAP_DOMAIN = new TextEncoder().encode("pillowfort:mls-snapshot-wrap:v1");
 const RAW_SNAPSHOT_MAGIC = new Uint8Array([0x50, 0x46, 0x4d, 0x4c, 0x53, 0x00, 0x00, 0x01]);
 const RAW_SNAPSHOT_VERSION = 1;
-const ED25519_PUBLIC_KEY_BYTES = 32;
+const MLDSA44_PUBLIC_KEY_BYTES = 1312;
 
 let openMlsInitialization: Promise<unknown> | null = null;
 
@@ -196,7 +198,7 @@ function signaturePublicKeyFromRawSnapshot(snapshot: Uint8Array): Uint8Array {
   }
   readBytes(ROOM_BINDING_BYTES, "room binding");
   readBytes(IDENTITY_BYTES, "identity");
-  return readBytes(ED25519_PUBLIC_KEY_BYTES, "signature public key").slice();
+  return readBytes(MLDSA44_PUBLIC_KEY_BYTES, "signature public key").slice();
 }
 
 function browserCrypto(): Crypto {
@@ -527,7 +529,7 @@ export class MlsCryptoSession {
 
   async join(welcome: Uint8Array, ratchetTree: Uint8Array): Promise<MlsTransition> {
     boundedBytes(welcome, MAX_MLS_MESSAGE_BYTES, "Welcome");
-    boundedBytes(ratchetTree, MAX_MLS_MESSAGE_BYTES, "ratchet tree");
+    boundedBytes(ratchetTree, MAX_RATCHET_TREE_BYTES, "ratchet tree");
     return this.mutate(() => this.requireNative().join(welcome, ratchetTree));
   }
 
@@ -593,10 +595,10 @@ export class MlsCryptoSession {
   }
 
   sign(data: Uint8Array): Uint8Array {
-    if (!(data instanceof Uint8Array) || data.byteLength > MAX_MLS_MESSAGE_BYTES) {
+    if (!(data instanceof Uint8Array) || data.byteLength > MAX_SIGNATURE_PAYLOAD_BYTES) {
       throw new MlsCryptoError(
         "invalid-input",
-        `signature payload must contain at most ${MAX_MLS_MESSAGE_BYTES} bytes`,
+        `signature payload must contain at most ${MAX_SIGNATURE_PAYLOAD_BYTES} bytes`,
       );
     }
     try {

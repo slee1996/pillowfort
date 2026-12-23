@@ -409,7 +409,7 @@ function sendSecure(ws: any, frame: SecureAuthChallengeFrameV4 | SecureServerFra
 }
 
 function sendSecureError(ws: any, code: SecureServerErrorCodeV4) {
-  sendSecure(ws, { kind: "secure-server", v: 4, suite: 1, type: "error", code });
+  sendSecure(ws, { kind: "secure-server", v: 4, suite: 32, type: "error", code });
 }
 
 export function takeLocalSecureRoomFrameSlot(
@@ -515,7 +515,7 @@ function dispatchLocalSecureEffects(room: SecureLocalRoom, effects: readonly Sec
     switch (effect.type) {
       case "deliver-key-package":
         sendSecureToDevice(room, effect.toDeviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "deliver-key-package",
+          kind: "secure-server", v: 4, suite: 32, type: "deliver-key-package",
           fromDeviceId: effect.fromDeviceId, admissionId: effect.admissionId,
           hello: effect.hello, memberBinding: effect.memberBinding,
         });
@@ -527,65 +527,65 @@ function dispatchLocalSecureEffects(room: SecureLocalRoom, effects: readonly Sec
           recordRoomActivity(localTelemetryEnv, localTelemetryLifetime, "member.admitted");
         }
         for (const deviceId of effect.toDeviceIds) sendSecureToDevice(room, deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "relay",
+          kind: "secure-server", v: 4, suite: 32, type: "relay",
           fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
         });
         break;
       case "application-preview":
         sendSecureToDevice(room, effect.toHostDeviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "application-preview",
+          kind: "secure-server", v: 4, suite: 32, type: "application-preview",
           fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
         });
         break;
       case "commit-preview":
         sendSecureToDevice(room, effect.toHostDeviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "commit-preview",
+          kind: "secure-server", v: 4, suite: 32, type: "commit-preview",
           fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
         });
         break;
       case "admission-proof-preview":
         sendSecureToDevice(room, effect.toHostDeviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "admission-proof-preview",
+          kind: "secure-server", v: 4, suite: 32, type: "admission-proof-preview",
           fromDeviceId: effect.fromDeviceId, frame: effect.frame, logicalOrder: effect.logicalOrder,
         });
         break;
       case "order-granted":
         sendSecureToDevice(room, effect.toDeviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "order-granted", grant: effect.grant,
+          kind: "secure-server", v: 4, suite: 32, type: "order-granted", grant: effect.grant,
         });
         break;
       case "order-expired":
         sendSecureToDevice(room, effect.deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "order-expired", tokenId: effect.tokenId,
+          kind: "secure-server", v: 4, suite: 32, type: "order-expired", tokenId: effect.tokenId,
         });
         break;
       case "order-cancelled":
         sendSecureToDevice(room, effect.deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "order-cancelled",
+          kind: "secure-server", v: 4, suite: 32, type: "order-cancelled",
           requestId: effect.requestId, reason: effect.reason,
         });
         break;
       case "frame-accepted":
         sendSecureToDevice(room, effect.deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "frame-accepted", messageId: effect.messageId,
+          kind: "secure-server", v: 4, suite: 32, type: "frame-accepted", messageId: effect.messageId,
         });
         break;
       case "application-accepted":
         sendSecureToDevice(room, effect.deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "application-result",
+          kind: "secure-server", v: 4, suite: 32, type: "application-result",
           messageId: effect.messageId, logicalOrder: effect.logicalOrder, result: "accepted", reason: null,
         });
         break;
       case "application-rejected":
         sendSecureToDevice(room, effect.deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "application-result",
+          kind: "secure-server", v: 4, suite: 32, type: "application-result",
           messageId: effect.messageId, logicalOrder: effect.logicalOrder,
           result: "rejected", reason: effect.reason,
         });
         break;
       case "commit-rejected":
         sendSecureToDevice(room, effect.deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "commit-rejected",
+          kind: "secure-server", v: 4, suite: 32, type: "commit-rejected",
           messageId: effect.messageId, reason: effect.reason,
         });
         break;
@@ -593,28 +593,28 @@ function dispatchLocalSecureEffects(room: SecureLocalRoom, effects: readonly Sec
         for (const entry of effect.entries) {
           if (entry.kind === "relay") {
             sendSecureToDevice(room, effect.toDeviceId, {
-              kind: "secure-server", v: 4, suite: 1, type: "relay",
+              kind: "secure-server", v: 4, suite: 32, type: "relay",
               fromDeviceId: entry.fromDeviceId, frame: entry.frame, logicalOrder: entry.logicalOrder,
             });
           } else if (entry.kind === "application-result") {
             sendSecureToDevice(room, effect.toDeviceId, {
-              kind: "secure-server", v: 4, suite: 1, type: "application-result",
+              kind: "secure-server", v: 4, suite: 32, type: "application-result",
               messageId: entry.messageId, logicalOrder: entry.logicalOrder,
               result: entry.result, reason: entry.reason,
             });
           } else if (entry.kind === "commit-result") {
             sendSecureToDevice(room, effect.toDeviceId, entry.result === "accepted"
               ? {
-                  kind: "secure-server", v: 4, suite: 1, type: "frame-accepted",
+                  kind: "secure-server", v: 4, suite: 32, type: "frame-accepted",
                   messageId: entry.messageId,
                 }
               : {
-                  kind: "secure-server", v: 4, suite: 1, type: "commit-rejected",
+                  kind: "secure-server", v: 4, suite: 32, type: "commit-rejected",
                   messageId: entry.messageId, reason: entry.reason!,
                 });
           } else {
             sendSecureToDevice(room, effect.toDeviceId, {
-              kind: "secure-server", v: 4, suite: 1, type: "host-transfer-authorized",
+              kind: "secure-server", v: 4, suite: 32, type: "host-transfer-authorized",
               fromHostDeviceId: entry.fromHostDeviceId,
               authorizationId: entry.authorizationId,
               offerMessageId: entry.offerMessageId,
@@ -627,13 +627,13 @@ function dispatchLocalSecureEffects(room: SecureLocalRoom, effects: readonly Sec
       }
       case "backlog-end":
         sendSecureToDevice(room, effect.toDeviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "backlog-end",
+          kind: "secure-server", v: 4, suite: 32, type: "backlog-end",
           lastMessageId: effect.lastMessageId,
         });
         break;
       case "room-state-snapshot":
         sendSecureToDevice(room, effect.toDeviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "room-state-snapshot",
+          kind: "secure-server", v: 4, suite: 32, type: "room-state-snapshot",
           hostDeviceId: effect.hostDeviceId,
           members: effect.members,
           pendingHostTransfer: effect.pendingHostTransfer,
@@ -641,7 +641,7 @@ function dispatchLocalSecureEffects(room: SecureLocalRoom, effects: readonly Sec
         break;
       case "host-transfer-authorized":
         sendSecureToDevice(room, effect.toDeviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "host-transfer-authorized",
+          kind: "secure-server", v: 4, suite: 32, type: "host-transfer-authorized",
           fromHostDeviceId: effect.fromHostDeviceId,
           authorizationId: effect.authorizationId,
           offerMessageId: effect.offerMessageId,
@@ -651,24 +651,24 @@ function dispatchLocalSecureEffects(room: SecureLocalRoom, effects: readonly Sec
         break;
       case "host-transfer-expired":
         for (const deviceId of effect.deviceIds) sendSecureToDevice(room, deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "host-transfer-expired",
+          kind: "secure-server", v: 4, suite: 32, type: "host-transfer-expired",
           authorizationId: effect.authorizationId,
         });
         break;
       case "fresh-admission-required":
         sendSecureToDevice(room, effect.deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "fresh-admission-required", deviceId: effect.deviceId,
+          kind: "secure-server", v: 4, suite: 32, type: "fresh-admission-required", deviceId: effect.deviceId,
         });
         break;
       case "zombie-removal-required":
         for (const deviceId of effect.toDeviceIds) sendSecureToDevice(room, deviceId, {
-          kind: "secure-server", v: 4, suite: 1, type: "zombie-removal-required",
+          kind: "secure-server", v: 4, suite: 32, type: "zombie-removal-required",
           deviceId: effect.deviceId, admissionCommitMessageId: effect.admissionCommitMessageId,
         });
         break;
       case "member-lifecycle":
         broadcastSecure(room, {
-          kind: "secure-server", v: 4, suite: 1, type: "member-lifecycle",
+          kind: "secure-server", v: 4, suite: 32, type: "member-lifecycle",
           deviceId: effect.deviceId, status: effect.status,
         });
         if (effect.status === "retired") {
@@ -681,7 +681,7 @@ function dispatchLocalSecureEffects(room: SecureLocalRoom, effects: readonly Sec
                 attachment.secureDeviceId === effect.deviceId &&
                 room.state.members.some((member) => member.deviceId === effect.deviceId && member.status === "retired")) {
               sendSecure(retiredSocket, {
-                kind: "secure-server", v: 4, suite: 1, type: "member-lifecycle",
+                kind: "secure-server", v: 4, suite: 32, type: "member-lifecycle",
                 deviceId: effect.deviceId, status: "retired",
               });
             }
@@ -693,13 +693,13 @@ function dispatchLocalSecureEffects(room: SecureLocalRoom, effects: readonly Sec
         break;
       case "host-changed":
         broadcastSecure(room, {
-          kind: "secure-server", v: 4, suite: 1, type: "host-changed", deviceId: effect.deviceId,
+          kind: "secure-server", v: 4, suite: 32, type: "host-changed", deviceId: effect.deviceId,
         });
         break;
       case "room-retired":
         broadcastLocalSecureTerminal(
           room,
-          { kind: "secure-server", v: 4, suite: 1, type: "room-retired" },
+          { kind: "secure-server", v: 4, suite: 32, type: "room-retired" },
         );
         break;
       default: {
@@ -738,7 +738,7 @@ function syncLocalSecureRelayTimer(room: SecureLocalRoom) {
         } else {
           room.hostPath = next;
           syncLocalSecureRelayTimer(room);
-          if (ws && next.nonce) sendSecure(ws, { kind: "secure-server", v: 4, suite: 1, type: "host-path-probe", nonce: next.nonce });
+          if (ws && next.nonce) sendSecure(ws, { kind: "secure-server", v: 4, suite: 32, type: "host-path-probe", nonce: next.nonce });
         }
         return;
       }
@@ -781,7 +781,7 @@ function destroyLocalSecureRoom(room: SecureLocalRoom, notify = true) {
   if (room.relayTimer) clearTimeout(room.relayTimer);
   if (notify) broadcastLocalSecureTerminal(
     room,
-    { kind: "secure-server", v: 4, suite: 1, type: "room-retired" },
+    { kind: "secure-server", v: 4, suite: 32, type: "room-retired" },
   );
   for (const socket of room.connections.values()) {
     try { socket.close(1000, "room retired"); } catch {}
@@ -1682,7 +1682,7 @@ async function onLocalSecureAuthenticate(ws: any, d: WSData, authenticate: Secur
       resetLocalSecureIdle(room);
       syncLocalSecureRelayTimer(room);
       sendSecure(ws, {
-        kind: "secure-server", v: 4, suite: 1, type: "authenticated", mode: "setup",
+        kind: "secure-server", v: 4, suite: 32, type: "authenticated", mode: "setup",
         roomInstance: room.state.roomInstance, deviceId, status: "active",
       });
       dispatchLocalSecureEffects(room, transition.effects);
@@ -1792,13 +1792,13 @@ async function onLocalSecureAuthenticate(ws: any, d: WSData, authenticate: Secur
         return;
       }
       sendSecure(ws, {
-        kind: "secure-server", v: 4, suite: 1, type: "authenticated", mode: "join",
+        kind: "secure-server", v: 4, suite: 32, type: "authenticated", mode: "join",
         roomInstance: room.state.roomInstance, deviceId, status: "pending", founderBinding,
       });
     } else {
       const member = room.state.members.find((candidate) => candidate.deviceId === deviceId);
       sendSecure(ws, {
-        kind: "secure-server", v: 4, suite: 1, type: "authenticated", mode: "resume",
+        kind: "secure-server", v: 4, suite: 32, type: "authenticated", mode: "resume",
         roomInstance: room.state.roomInstance, deviceId,
         status: member?.status === "active" ? "active" : "pending",
       });
@@ -3472,7 +3472,7 @@ export function startLocalServer(port = PORT, options: LocalServerOptions = {}) 
         const challenge = parseSecureAuthChallengeFrameV4({
           kind: "secure-auth-challenge",
           v: 4,
-          suite: 1,
+          suite: 32,
           connectionId: d.secureConnectionId,
           challenge: d.authChallenge,
           roomInstance: secureRoom?.state.roomInstance || null,

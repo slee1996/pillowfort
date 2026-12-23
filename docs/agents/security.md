@@ -59,7 +59,7 @@ The local package executes Node.js and Playwright Chromium under your control. R
 
 Each local participant handle identifies an isolated ephemeral browser context with its own device identity and MLS state. Handles are server-issued, not caller-chosen identities, and session storage is not a durable account. `session_close`, process EOF or process termination destroys local contexts and their keys. The transport does not export raw MLS keys or persist browser state for continuity. The caller, MCP client and model provider may separately retain tool calls/results; protect those systems and minimize secret exposure.
 
-The MLS adapter supports only ciphersuite 1 (X25519/AES-128-GCM/SHA-256/Ed25519). Other ciphersuites, signature schemes and HPKE configurations fail closed; there is no fallback to a different algorithm.
+The MLS adapter supports only post-quantum ciphersuite 32 (`0x0020`, `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44` — hybrid X-Wing ML-KEM-768 + X25519 / ChaCha20-Poly1305 / SHA-384 / FIPS 204 ML-DSA-44). Other ciphersuites, signature schemes and HPKE configurations fail closed; there is no fallback to a classical or different algorithm.
 
 ## Hosted participant custody
 

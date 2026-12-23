@@ -1,4 +1,8 @@
-import { verifyAsync } from "@noble/ed25519";
+import {
+  ML_DSA_44_PUBLIC_KEY_BYTES,
+  ML_DSA_44_SIGNATURE_BYTES,
+  mlDsa44Verify,
+} from "./mlDsa44";
 import { normalizeRoomId } from "./entitlements";
 import {
   SECURE_DEVICE_ID_BYTES,
@@ -11,9 +15,9 @@ import {
 import { fromBase64Url } from "./roomAuth";
 
 export const ROOM_INVITATION_AUTH_VERSION_V4 = 4 as const;
-export const ROOM_INVITATION_AUTH_KDF_V4 = "pbkdf2-sha256-600k-ed25519-v4" as const;
-export const ROOM_INVITATION_AUTH_SIGNATURE_BYTES_V4 = 64;
-export const ROOM_INVITATION_AUTH_PUBLIC_KEY_BYTES_V4 = 32;
+export const ROOM_INVITATION_AUTH_KDF_V4 = "pbkdf2-sha256-600k-mldsa44-v4" as const;
+export const ROOM_INVITATION_AUTH_SIGNATURE_BYTES_V4 = ML_DSA_44_SIGNATURE_BYTES;
+export const ROOM_INVITATION_AUTH_PUBLIC_KEY_BYTES_V4 = ML_DSA_44_PUBLIC_KEY_BYTES;
 
 const AUTH_DOMAIN_V4 = "pillowfort:secure-room-invitation-auth:v4";
 const UTF8 = new TextEncoder();
@@ -127,8 +131,11 @@ export async function verifyRoomInvitationAuthV4(options: {
   const key = fromBase64Url(publicKey, ROOM_INVITATION_AUTH_PUBLIC_KEY_BYTES_V4);
   if (!proof || !key) return false;
   try {
-    return await verifyAsync(proof, roomInvitationAuthProofBytesV4(options.context, publicKey), key, { zip215: false });
+    return mlDsa44Verify(proof, roomInvitationAuthProofBytesV4(options.context, publicKey), key);
   } catch {
     return false;
+  } finally {
+    proof.fill(0);
+    key.fill(0);
   }
 }

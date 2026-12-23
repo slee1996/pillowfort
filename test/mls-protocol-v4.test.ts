@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { createServer, type ViteDevServer } from "../client/node_modules/vite/dist/node/index.js";
+import { mlDsa44Verify } from "../src/mlDsa44";
 
 let vite: ViteDevServer;
 let browser: Browser;
@@ -174,27 +175,9 @@ describe("OpenMLS protocol-v4 browser adapter", () => {
       const hostSignatureKey = roster.find((member) => member.identity.every((value) => value === 1))?.signatureKey;
       const charlieSignatureKey = roster.find((member) => member.identity.every((value) => value === 3))?.signatureKey;
       if (!hostSignatureKey || !charlieSignatureKey) throw new Error("roster signature key missing");
-      const importVerificationKey = (raw: Uint8Array) => crypto.subtle.importKey(
-        "raw",
-        raw,
-        { name: "Ed25519" },
-        false,
-        ["verify"],
-      );
-      const ownSignatureVerifies = await crypto.subtle.verify(
-        { name: "Ed25519" },
-        await importVerificationKey(hostSignatureKey),
-        signature,
-        signedPayload,
-      );
-      const otherSignatureRejected = !await crypto.subtle.verify(
-        { name: "Ed25519" },
-        await importVerificationKey(charlieSignatureKey),
-        signature,
-        signedPayload,
-      );
       const result = {
-        suiteOneCiphertext: postRemoval.outbound![1] === 1,
+        pqKeyBytes: hostSignatureKey.byteLength,
+        pqSigBytes: signature.byteLength,
         samePaddingBucket,
         skippedGenerationRejected,
         preAdmissionRejected,
@@ -211,8 +194,10 @@ describe("OpenMLS protocol-v4 browser adapter", () => {
         snapshotsAreWrapped: [hostSnapshot, bobSnapshot, charlieSnapshot].every(
           (snapshot) => decoder.decode(snapshot.slice(0, 8)) === "PFMLSWR1",
         ),
-        ownSignatureVerifies,
-        otherSignatureRejected,
+        signatureBytes: [...signature],
+        signedPayloadBytes: [...signedPayload],
+        hostSignatureKeyBytes: [...hostSignatureKey],
+        charlieSignatureKeyBytes: [...charlieSignatureKey],
       };
       host.dispose();
       charlie.dispose();
@@ -233,8 +218,22 @@ describe("OpenMLS protocol-v4 browser adapter", () => {
     expect(result.restoredPlaintext).toBe("after durable restore");
     expect(result.rosterIdentities).toEqual([new Array(16).fill(1), new Array(16).fill(3)]);
     expect(result.snapshotsAreWrapped).toBe(true);
-    expect(result.ownSignatureVerifies).toBe(true);
-    expect(result.otherSignatureRejected).toBe(true);
+    expect(result.pqKeyBytes).toBe(1312);
+    expect(result.pqSigBytes).toBe(2420);
+    expect(
+      mlDsa44Verify(
+        new Uint8Array(result.signatureBytes),
+        new Uint8Array(result.signedPayloadBytes),
+        new Uint8Array(result.hostSignatureKeyBytes),
+      ),
+    ).toBe(true);
+    expect(
+      mlDsa44Verify(
+        new Uint8Array(result.signatureBytes),
+        new Uint8Array(result.signedPayloadBytes),
+        new Uint8Array(result.charlieSignatureKeyBytes),
+      ),
+    ).toBe(false);
   }, 120_000);
 
   it("authenticates persisted state against tamper, wrong secrets, and room swaps", async () => {
@@ -271,7 +270,7 @@ describe("OpenMLS protocol-v4 browser adapter", () => {
       tampered[tampered.length - 1] ^= 0x80;
       const trailing = new Uint8Array(first.length + 1);
       trailing.set(first);
-      const oversized = new Uint8Array(8 * 1024 * 1024 + 1);
+      const oversized = new Uint8Array(16 * 1024 * 1024 + 1);
       oversized.set(first.slice(0, Math.min(first.length, oversized.length)));
       return {
         freshEnvelope: first.some((byte, index) => byte !== second[index]),
@@ -322,7 +321,7 @@ describe("OpenMLS protocol-v4 browser adapter", () => {
       const malformedPackage = await code(() => malformedPackageHost.session.add(new Uint8Array([1, 2, 3])));
 
       const oversizedMessageHost = await createHost();
-      const oversizedMessage = await code(() => oversizedMessageHost.session.receive(new Uint8Array(64 * 1024 + 1)));
+      const oversizedMessage = await code(() => oversizedMessageHost.session.receive(new Uint8Array(128 * 1024 + 1)));
       const stillActiveAfterBoundCheck = oversizedMessageHost.session.isActive();
       oversizedMessageHost.session.dispose();
 
@@ -360,6 +359,78 @@ describe("OpenMLS protocol-v4 browser adapter", () => {
     expect(result.oversizedPackage).toBe("invalid-input");
     expect(result.emptyPlaintext).toBe("invalid-input");
     expect(result.oversizedSignature).toBe("invalid-input");
-    expect(result.zeroLengthSignature).toBe(64);
+    expect(result.zeroLengthSignature).toBe(2420);
   }, 60_000);
+
+  it("scales a 20-member post-quantum MLS group within relay and admission-bundle bounds", async () => {
+    const result = await page.evaluate(async () => {
+      const mls = await import("/participant/mlsCrypto.ts");
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+      const bytes = (value: number, length = 16) => new Uint8Array(length).fill(value);
+      const base64Url = (value: Uint8Array) => {
+        let binary = "";
+        for (const byte of value) binary += String.fromCharCode(byte);
+        return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
+      };
+      const roomBinding = bytes(41);
+      const roomSecret = `pf2_${base64Url(bytes(42, 32))}`;
+      const founder = await mls.create({
+        roomBinding,
+        identity: bytes(1),
+        roomSecret,
+        founder: true,
+      });
+      const host = founder.session;
+      let lastKeyPackageBytes = 0;
+      let lastAddCommitBytes = 0;
+      let lastWelcomeBytes = 0;
+      let lastRatchetTreeBytes = 0;
+      let member20: Awaited<ReturnType<typeof mls.create>>["session"] | null = null;
+      try {
+        for (let i = 2; i <= 20; i++) {
+          const guest = await mls.create({
+            roomBinding,
+            identity: bytes(i),
+            roomSecret,
+          });
+          const kp = await guest.session.keyPackage();
+          const add = await host.add(kp.outbound!);
+          lastKeyPackageBytes = kp.outbound!.byteLength;
+          lastAddCommitBytes = add.outbound!.byteLength;
+          lastWelcomeBytes = add.welcome!.byteLength;
+          lastRatchetTreeBytes = add.ratchetTree!.byteLength;
+          if (i === 20) {
+            await guest.session.join(add.welcome!, add.ratchetTree!);
+            member20 = guest.session;
+          } else {
+            guest.session.dispose();
+          }
+        }
+        const msg = await host.encrypt(encoder.encode("hello 20-member PQ room"));
+        const received = await member20!.receive(msg.outbound!);
+        const selfUpdate = await host.selfUpdate();
+        await member20!.receive(selfUpdate.outbound!);
+        return {
+          rosterCount: member20!.roster().length,
+          plaintext: decoder.decode(received.plaintext),
+          lastKeyPackageBytes,
+          lastAddCommitBytes,
+          lastWelcomeBytes,
+          lastRatchetTreeBytes,
+          selfUpdateBytes: selfUpdate.outbound!.byteLength,
+        };
+      } finally {
+        member20?.dispose();
+        host.dispose();
+      }
+    });
+
+    expect(result.rosterCount).toBe(20);
+    expect(result.plaintext).toBe("hello 20-member PQ room");
+    expect(result.lastKeyPackageBytes).toBeLessThanOrEqual(16 * 1024);
+    expect(result.lastAddCommitBytes).toBeLessThanOrEqual(128 * 1024);
+    expect(16 + result.lastWelcomeBytes + result.lastRatchetTreeBytes).toBeLessThanOrEqual(256 * 1024);
+    expect(result.selfUpdateBytes).toBeLessThanOrEqual(128 * 1024);
+  }, 120_000);
 });

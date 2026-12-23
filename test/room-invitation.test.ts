@@ -21,7 +21,7 @@ describe("fragment room invitations", () => {
   });
 
   test("carries the exact inviter-selected host in the fragment without changing the password", () => {
-    const hostPin = `${"A".repeat(22)}.${"B".repeat(21)}A.${"C".repeat(42)}A`;
+    const hostPin = `${"A".repeat(22)}.${"B".repeat(21)}A.${"C".repeat(64)}`;
     const url = createRoomInvitationUrl(origin, roomId, generated, hostPin);
     expect(parseRoomInvitationUrl(url, origin)).toEqual({ roomId, roomSecret: generated, hostPin });
     expect(new URL(url).search).toBe("");

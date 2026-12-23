@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
+import {
+  ML_DSA_44_PUBLIC_KEY_BYTES,
+  mlDsa44PublicKeyFromSeed,
+  mlDsa44SignWithSeed,
+} from "../src/mlDsa44";
 import {
   ROOM_INVITATION_AUTH_KDF_V4,
   roomInvitationAuthProofBytesV4,
@@ -19,7 +23,7 @@ const id = (byte: number) => toBase64Url(new Uint8Array(16).fill(byte));
 describe("protocol-v4 room invitation authentication", () => {
   test("binds setup and join proofs to the complete socket and room context", async () => {
     const seed = new Uint8Array(32).fill(77);
-    const publicKey = toBase64Url(await getPublicKeyAsync(seed));
+    const publicKey = toBase64Url(mlDsa44PublicKeyFromSeed(seed));
     const base: Omit<RoomInvitationAuthContextV4, "mode"> = {
       roomId: "abcdefghij",
       roomInstance: id(1),
@@ -33,7 +37,7 @@ describe("protocol-v4 room invitation authentication", () => {
       v: 4 as const,
       kdf: ROOM_INVITATION_AUTH_KDF_V4,
       challenge: base.challenge,
-      proof: toBase64Url(await signAsync(roomInvitationAuthProofBytesV4(setupContext, publicKey), seed)),
+      proof: toBase64Url(mlDsa44SignWithSeed(roomInvitationAuthProofBytesV4(setupContext, publicKey), seed)),
       publicKey,
     };
     expect(await verifyRoomInvitationAuthV4({ context: setupContext, auth: setupAuth })).toBeTrue();
@@ -52,7 +56,7 @@ describe("protocol-v4 room invitation authentication", () => {
       v: 4 as const,
       kdf: ROOM_INVITATION_AUTH_KDF_V4,
       challenge: base.challenge,
-      proof: toBase64Url(await signAsync(roomInvitationAuthProofBytesV4(joinContext, publicKey), seed)),
+      proof: toBase64Url(mlDsa44SignWithSeed(roomInvitationAuthProofBytesV4(joinContext, publicKey), seed)),
     };
     expect(await verifyRoomInvitationAuthV4({ context: joinContext, auth: joinAuth, storedPublicKey: publicKey })).toBeTrue();
     expect(await verifyRoomInvitationAuthV4({ context: joinContext, auth: { ...joinAuth, publicKey }, storedPublicKey: publicKey })).toBeFalse();
@@ -60,7 +64,7 @@ describe("protocol-v4 room invitation authentication", () => {
 
   test("binds founder and admission authorization to the exact MLS credential and KeyPackage", async () => {
     const seed = new Uint8Array(32).fill(78);
-    const invitationPublicKey = toBase64Url(await getPublicKeyAsync(seed));
+    const invitationPublicKey = toBase64Url(mlDsa44PublicKeyFromSeed(seed));
     const keyPackage = new Uint8Array([1, 2, 3, 4, 5]);
     const context: RoomInvitationMemberBindingContextV4 = {
       mode: "admission",
@@ -68,21 +72,21 @@ describe("protocol-v4 room invitation authentication", () => {
       roomInstance: id(10),
       deviceId: id(11),
       admissionId: id(12),
-      signaturePublicKey: toBase64Url(new Uint8Array(32).fill(13)),
+      signaturePublicKey: toBase64Url(new Uint8Array(ML_DSA_44_PUBLIC_KEY_BYTES).fill(13)),
       keyPackageDigest: await secureKeyPackageDigestV4(keyPackage),
     };
     const binding = {
       v: 4 as const,
       kdf: ROOM_INVITATION_AUTH_KDF_V4,
       ...context,
-      proof: toBase64Url(await signAsync(roomInvitationMemberBindingProofBytesV4(context), seed)),
+      proof: toBase64Url(mlDsa44SignWithSeed(roomInvitationMemberBindingProofBytesV4(context), seed)),
     };
     expect(await verifyRoomInvitationMemberBindingV4({ binding, invitationPublicKey, expected: context })).toBeTrue();
 
     const replacementDigest = await secureKeyPackageDigestV4(new Uint8Array([9, 8, 7, 6]));
     for (const expected of [
       { ...context, keyPackageDigest: replacementDigest },
-      { ...context, signaturePublicKey: toBase64Url(new Uint8Array(32).fill(99)) },
+      { ...context, signaturePublicKey: toBase64Url(new Uint8Array(ML_DSA_44_PUBLIC_KEY_BYTES).fill(99)) },
       { ...context, deviceId: id(99) },
       { ...context, admissionId: id(98) },
     ]) {
@@ -93,7 +97,7 @@ describe("protocol-v4 room invitation authentication", () => {
     const founderBinding = {
       ...binding,
       mode: "founder" as const,
-      proof: toBase64Url(await signAsync(roomInvitationMemberBindingProofBytesV4(founderContext), seed)),
+      proof: toBase64Url(mlDsa44SignWithSeed(roomInvitationMemberBindingProofBytesV4(founderContext), seed)),
     };
     expect(await verifyRoomInvitationMemberBindingV4({
       binding: founderBinding,

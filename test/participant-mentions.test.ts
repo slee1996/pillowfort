@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ML_DSA_44_PUBLIC_KEY_BYTES } from "../src/mlDsa44";
 import { toBase64Url } from "../src/roomAuth";
 import { createSecureRoomStateV4, type SecureReducerEffectV4 } from "../src/secureGameReducer";
 import { createParticipantAgent, type AgentSnapshot } from "../src/participant/agent";
@@ -27,8 +28,8 @@ function fixture() {
     createWebSocket: url => new WebSocket(url),
   });
   const state = createSecureRoomStateV4(encoded(16, 3), [
-    { deviceId: ALICE, signaturePublicKey: encoded(32, 1), displayName: "alice" },
-    { deviceId: BOB, signaturePublicKey: encoded(32, 2), displayName: "bob" },
+    { deviceId: ALICE, signaturePublicKey: encoded(ML_DSA_44_PUBLIC_KEY_BYTES, 1), displayName: "alice" },
+    { deviceId: BOB, signaturePublicKey: encoded(ML_DSA_44_PUBLIC_KEY_BYTES, 2), displayName: "bob" },
   ], ALICE);
   const ui = createSecureRoomUiV4(store, events);
   ui.initializeSecureRoomUiV4({ roomId: "f-aaaaaaaaaa", ownDeviceId: ALICE, state });

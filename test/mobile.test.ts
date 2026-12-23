@@ -554,7 +554,7 @@ describe("Mobile E2E", () => {
             data: JSON.stringify({
               kind: "secure-auth-challenge",
               v: 4,
-              suite: 1,
+              suite: 32,
               connectionId: "AAAAAAAAAAAAAAAAAAAAAA",
               challenge: "A".repeat(43),
               roomInstance: null,

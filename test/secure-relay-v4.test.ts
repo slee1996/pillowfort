@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
+import { ML_DSA_44_PUBLIC_KEY_BYTES, ML_DSA_44_SIGNATURE_BYTES, mlDsa44PublicKeyFromSeed, mlDsa44SignWithSeed } from "../src/mlDsa44";
 import { canonicalBase64UrlV4, signSecureApplicationEventV4 } from "../src/applicationEventsV4";
 import {
   SECURE_ACTIVE_DISCONNECT_GRACE_MS_V4,
@@ -66,7 +66,7 @@ function actor(
 }
 
 function hello(roomInstance: string, deviceId: string, keyPackage: string) {
-  return { v: 4 as const, suite: 1 as const, roomInstance, deviceId, keyPackage };
+  return { v: 4 as const, suite: 32 as const, roomInstance, deviceId, keyPackage };
 }
 
 async function memberBinding(
@@ -88,7 +88,7 @@ async function memberBinding(
     admissionId,
     signaturePublicKey,
     keyPackageDigest: await roomInvitationKeyPackageDigestV4(keyPackage),
-    proof: ids(64),
+    proof: ids(ML_DSA_44_SIGNATURE_BYTES),
   };
 }
 
@@ -100,8 +100,8 @@ function envelope(
   to?: string,
 ): SecureRelayEnvelopeV4 {
   return to === undefined
-    ? { v: 4, suite: 1, roomInstance, messageId, route, payload }
-    : { v: 4, suite: 1, roomInstance, messageId, route, to, payload };
+    ? { v: 4, suite: 32, roomInstance, messageId, route, payload }
+    : { v: 4, suite: 32, roomInstance, messageId, route, to, payload };
 }
 
 function accepted(result: SecureRelayTransitionV4): Extract<SecureRelayTransitionV4, { ok: true }> {
@@ -172,7 +172,7 @@ async function setupRoom(ids = idFactory(), clock: TestClock = { now: 1_000 }, p
   const hostDeviceId = ids();
   const hostConnectionId = ids();
   const host = actor(hostDeviceId, hostConnectionId, "invitation");
-  const signaturePublicKey = publicKey ?? ids(32);
+  const signaturePublicKey = publicKey ?? ids(ML_DSA_44_PUBLIC_KEY_BYTES);
   const hostKeyPackage = ids(8);
   const requestId = ids();
   const result = accepted(await createSecureRelayStateV4(host, {
@@ -198,7 +198,7 @@ async function requestGrant(
   const result = accepted(await reduceSecureRelayV4(state, requestingActor, {
     kind: "order-request",
     v: 4,
-    suite: 1,
+    suite: 32,
     roomInstance: state.roomInstance,
     requestId: ids(),
   }, { now: tick(clock), nextGrantTokenId: ids() }));
@@ -215,7 +215,7 @@ async function ackThrough(
   return accepted(await reduceSecureRelayV4(state, acknowledgingActor, {
     kind: "delivery-ack",
     v: 4,
-    suite: 1,
+    suite: 32,
     roomInstance: state.roomInstance,
     requestId: ids(),
     lastMessageId,
@@ -263,7 +263,7 @@ async function removeCurrentZombie(
   }, { now: tick(clock), nextGrantTokenId: ids() })).state;
   state = await ackAll(state, ids, clock);
   return accepted(await reduceSecureRelayV4(state, host, {
-    kind: "retire-member", v: 4, suite: 1, roomInstance: state.roomInstance,
+    kind: "retire-member", v: 4, suite: 32, roomInstance: state.roomInstance,
     requestId: ids(), deviceId: marker.deviceId, commitMessageId,
   }, { now: tick(clock), nextGrantTokenId: ids() })).state;
 }
@@ -278,7 +278,7 @@ async function prepareAdmission(
 ) {
   let state = stateValue;
   const guest = actor(ids(), ids(), "invitation");
-  const signaturePublicKey = publicKey ?? ids(32);
+  const signaturePublicKey = publicKey ?? ids(ML_DSA_44_PUBLIC_KEY_BYTES);
   const admissionId = ids();
   const keyPackage = ids(8);
   state = accepted(await reduceSecureRelayV4(state, guest, {
@@ -373,7 +373,7 @@ async function pendingAdmissionAtPhase(
 ) {
   let state = stateValue;
   const guest = actor(ids(), ids(), "invitation");
-  const signaturePublicKey = ids(32);
+  const signaturePublicKey = ids(ML_DSA_44_PUBLIC_KEY_BYTES);
   const admissionId = ids();
   const keyPackage = ids(8);
   state = accepted(await reduceSecureRelayV4(state, guest, {
@@ -434,7 +434,7 @@ async function admitMember(
   state = accepted(await reduceSecureRelayV4(state, host, {
     kind: "activate",
     v: 4,
-    suite: 1,
+    suite: 32,
     roomInstance: state.roomInstance,
     requestId: ids(),
     deviceId: prepared.guest.deviceId,
@@ -464,7 +464,7 @@ describe("protocol-v4 strict wire and admission authorization", () => {
     const { ids, clock, state } = await setupRoom();
     const guest = actor(ids(), ids(), "invitation");
     const requestId = ids();
-    const signaturePublicKey = ids(32);
+    const signaturePublicKey = ids(ML_DSA_44_PUBLIC_KEY_BYTES);
     const keyPackage = ids(8);
     const binding = await memberBinding(
       "admission", state.roomInstance, guest.deviceId, requestId, signaturePublicKey, keyPackage, ids,
@@ -483,7 +483,7 @@ describe("protocol-v4 strict wire and admission authorization", () => {
     }, { now: tick(clock), nextGrantTokenId: ids() }), "invalid-frame");
     expect(parseSecureClientFrameV4({
       ...frame,
-      signaturePublicKey: ids(32),
+      signaturePublicKey: ids(ML_DSA_44_PUBLIC_KEY_BYTES),
     })).toBeNull();
 
     const joined = accepted(await reduceSecureRelayV4(state, guest, frame, {
@@ -493,7 +493,7 @@ describe("protocol-v4 strict wire and admission authorization", () => {
     const persisted = JSON.parse(exportSecureRelayStateV4(joined.state)) as SecureRelayStateV4;
     persisted.members[1].memberBinding = {
       ...persisted.members[1].memberBinding,
-      signaturePublicKey: ids(32),
+      signaturePublicKey: ids(ML_DSA_44_PUBLIC_KEY_BYTES),
     };
     expect(importSecureRelayStateV4(JSON.stringify(persisted))).toBeNull();
   });
@@ -502,7 +502,7 @@ describe("protocol-v4 strict wire and admission authorization", () => {
     const { ids, clock, host, state: initial } = await setupRoom();
     const grant: SecureLogicalOrderGrantV4 = {
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance: initial.roomInstance,
       requestId: ids(),
       tokenId: ids(),
@@ -528,7 +528,7 @@ describe("protocol-v4 strict wire and admission authorization", () => {
     expect(parseSecureClientFrameV4({
       kind: "transfer-host",
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance: initial.roomInstance,
       requestId: ids(),
     })).toBeNull();
@@ -547,13 +547,13 @@ describe("protocol-v4 strict wire and admission authorization", () => {
     rejected(await reduceSecureRelayV4(pending.state, host, {
       kind: "activate",
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance: pending.state.roomInstance,
       requestId: ids(),
       deviceId: pending.guest.deviceId,
       admissionId: pending.admissionId,
       proofMessageId: pending.proofMessageId,
-      signaturePublicKey: ids(32),
+      signaturePublicKey: ids(ML_DSA_44_PUBLIC_KEY_BYTES),
     }, { now: tick(clock), nextGrantTokenId: ids() }), "invalid-admission");
   });
 
@@ -562,7 +562,7 @@ describe("protocol-v4 strict wire and admission authorization", () => {
     let state = initial;
     const guest = actor(ids(), ids(), "invitation");
     const admissionId = ids();
-    const signaturePublicKey = ids(32);
+    const signaturePublicKey = ids(ML_DSA_44_PUBLIC_KEY_BYTES);
     const keyPackage = ids(8);
     state = accepted(await reduceSecureRelayV4(state, guest, {
       kind: "join", requestId: admissionId, signaturePublicKey,
@@ -650,7 +650,7 @@ describe("protocol-v4 cryptographic admission barrier", () => {
     it(`cancels the exact admission at ${phase} without carrying that cancellation into a new join`, async () => {
       const {ids, clock, host, state} = await setupRoom();
       const a = await pendingAdmissionAtPhase(state, host, ids, clock, phase);
-      const cancel = { kind:"cancel-admission", v:4, suite:1, roomInstance:state.roomInstance,
+      const cancel = { kind:"cancel-admission", v:4, suite:32, roomInstance:state.roomInstance,
         requestId:ids(), deviceId:a.guest.deviceId, admissionId:a.admissionId } as const;
       const apply = (s: SecureRelayStateV4) => reduceSecureRelayV4(s, host, cancel, {now:tick(clock), nextGrantTokenId:ids()});
       let next = accepted(await apply(a.state)).state;
@@ -675,7 +675,7 @@ describe("protocol-v4 cryptographic admission barrier", () => {
     let state = active.state;
     const pending = actor(ids(), ids(), "invitation");
     const admissionId = ids();
-    const signaturePublicKey = ids(32);
+    const signaturePublicKey = ids(ML_DSA_44_PUBLIC_KEY_BYTES);
     const keyPackage = ids(8);
     state = accepted(await reduceSecureRelayV4(state, pending, {
       kind: "join", requestId: admissionId, signaturePublicKey,
@@ -688,7 +688,7 @@ describe("protocol-v4 cryptographic admission barrier", () => {
     state = addOrder.state;
     const queuedRequestId = ids();
     state = accepted(await reduceSecureRelayV4(state, active.guest, {
-      kind: "order-request", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "order-request", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: queuedRequestId,
     }, { now: tick(clock), nextGrantTokenId: ids() })).state;
     const added = accepted(await reduceSecureRelayV4(state, host, {
@@ -703,7 +703,7 @@ describe("protocol-v4 cryptographic admission barrier", () => {
     });
     const blockedRequestId = ids();
     const blocked = accepted(await reduceSecureRelayV4(state, active.guest, {
-      kind: "order-request", v: 4, suite: 1,
+      kind: "order-request", v: 4, suite: 32,
       roomInstance: state.roomInstance, requestId: blockedRequestId,
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     expect(effect(blocked.effects, "order-cancelled")).toEqual({
@@ -734,7 +734,7 @@ describe("protocol-v4 cryptographic admission barrier", () => {
       } else {
         const blockedRequestId = setup.ids();
         const blocked = accepted(await reduceSecureRelayV4(state, setup.host, {
-          kind: "order-request", v: 4, suite: 1,
+          kind: "order-request", v: 4, suite: 32,
           roomInstance: state.roomInstance, requestId: blockedRequestId,
         }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
         expect(effect(blocked.effects, "order-cancelled")).toMatchObject({
@@ -827,7 +827,7 @@ describe("protocol-v4 cryptographic admission barrier", () => {
     let state = setup.state;
     const guest1 = actor(setup.ids(), setup.ids(), "invitation");
     const admissionId = setup.ids();
-    const signaturePublicKey = setup.ids(32);
+    const signaturePublicKey = setup.ids(ML_DSA_44_PUBLIC_KEY_BYTES);
     const keyPackage = setup.ids(8);
     const joinFrame = {
       kind: "join" as const,
@@ -903,7 +903,7 @@ describe("protocol-v4 cryptographic admission barrier", () => {
       envelope: envelope(state.roomInstance, proofMessageId, "group", setup.ids(8)),
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
     const activated = accepted(await reduceSecureRelayV4(state, setup.host, {
-      kind: "activate", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "activate", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(), deviceId: guest2.deviceId, admissionId, proofMessageId, signaturePublicKey,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     expect(activated.state.members.find((m) => m.deviceId === guest2.deviceId)?.status).toBe("active");
@@ -919,7 +919,7 @@ describe("protocol-v4 cryptographic admission barrier", () => {
     expect(state.members.find((m) => m.deviceId === prepared.guest.deviceId)?.status).toBe("disconnected");
 
     const activated = accepted(await reduceSecureRelayV4(state, setup.host, {
-      kind: "activate", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "activate", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(), deviceId: prepared.guest.deviceId,
       admissionId: prepared.admissionId, proofMessageId: prepared.proofMessageId,
       signaturePublicKey: prepared.signaturePublicKey,
@@ -946,11 +946,11 @@ describe("protocol-v4 cryptographic admission barrier", () => {
     // Returning joiner resumes via device-proof resume and completes replay into active status.
     const guest2 = actor(prepared.guest.deviceId, setup.ids(), "device");
     const resumed = accepted(await reduceSecureRelayV4(restored!, guest2, {
-      kind: "resume", v: 4, suite: 1, roomInstance: restored!.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: restored!.roomInstance,
       requestId: setup.ids(), deviceId: guest2.deviceId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     const completed = accepted(await reduceSecureRelayV4(resumed.state, guest2, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance: restored!.roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance: restored!.roomInstance,
       requestId: setup.ids(), lastMessageId: effect(resumed.effects, "backlog-end").lastMessageId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     expect(completed.state.members.find((m) => m.deviceId === guest2.deviceId)?.status).toBe("active");
@@ -972,7 +972,7 @@ describe("protocol-v4 durable delivery and takeover", () => {
 
     const requestId = setup.ids();
     const cancelled = accepted(await reduceSecureRelayV4(state, admitted.guest, {
-      kind: "order-request", v: 4, suite: 1,
+      kind: "order-request", v: 4, suite: 32,
       roomInstance: state.roomInstance, requestId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     state = cancelled.state;
@@ -987,14 +987,14 @@ describe("protocol-v4 durable delivery and takeover", () => {
 
     state = importSecureRelayStateV4(exportSecureRelayStateV4(state))!;
     const retried = accepted(await reduceSecureRelayV4(state, admitted.guest, {
-      kind: "order-request", v: 4, suite: 1,
+      kind: "order-request", v: 4, suite: 32,
       roomInstance: state.roomInstance, requestId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     expect(effect(retried.effects, "order-cancelled")).toMatchObject({
       requestId, reason: "delivery-pending",
     });
     rejected(await reduceSecureRelayV4(state, setup.host, {
-      kind: "order-request", v: 4, suite: 1,
+      kind: "order-request", v: 4, suite: 32,
       roomInstance: state.roomInstance, requestId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }), "duplicate-id");
   });
@@ -1035,13 +1035,13 @@ describe("protocol-v4 durable delivery and takeover", () => {
 
     const resumedGuest = actor(oldGuest.deviceId, ids(), "device");
     const resumed = accepted(await reduceSecureRelayV4(state, resumedGuest, {
-      kind: "resume", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), deviceId: oldGuest.deviceId,
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     state = resumed.state;
     expect(effect(resumed.effects, "replay-backlog").entries).toHaveLength(2);
     rejected(await reduceSecureRelayV4(state, resumedGuest, {
-      kind: "order-request", v: 4, suite: 1, roomInstance: state.roomInstance, requestId: ids(),
+      kind: "order-request", v: 4, suite: 32, roomInstance: state.roomInstance, requestId: ids(),
     }, { now: tick(clock), nextGrantTokenId: ids() }), "active-member-required");
 
     const firstId = backlogId(queued[0]);
@@ -1049,7 +1049,7 @@ describe("protocol-v4 durable delivery and takeover", () => {
     expect(state.members.find((member) => member.deviceId === resumedGuest.deviceId)?.status).toBe("pending");
     expect(state.members.find((member) => member.deviceId === resumedGuest.deviceId)?.backlog).toHaveLength(1);
     state = accepted(await reduceSecureRelayV4(state, resumedGuest, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), lastMessageId: backlogId(queued[1]),
     }, { now: tick(clock), nextGrantTokenId: ids() })).state;
     expect(state.members.find((member) => member.deviceId === resumedGuest.deviceId)?.status).toBe("active");
@@ -1063,7 +1063,7 @@ describe("protocol-v4 durable delivery and takeover", () => {
     const { ids, clock, host, state } = await setupRoom();
     const replacement = actor(host.deviceId, ids(), "device");
     const resumed = accepted(await reduceSecureRelayV4(state, replacement, {
-      kind: "resume", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), deviceId: host.deviceId,
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     expect(resumed.state.members[0].connectionId).toBe(replacement.connectionId);
@@ -1083,11 +1083,11 @@ describe("protocol-v4 durable delivery and takeover", () => {
     state = importSecureRelayStateV4(exportSecureRelayStateV4(state))!;
     const resumedGuest = actor(admitted.guest.deviceId, setup.ids(), "device");
     const resumed = accepted(await reduceSecureRelayV4(state, resumedGuest, {
-      kind: "resume", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(), deviceId: resumedGuest.deviceId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     state = accepted(await reduceSecureRelayV4(resumed.state, resumedGuest, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(), lastMessageId: effect(resumed.effects, "backlog-end").lastMessageId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
     const recovered = accepted(await reduceSecureRelayV4(state, resumedGuest, staleFrame, {
@@ -1143,14 +1143,14 @@ describe("protocol-v4 durable delivery and takeover", () => {
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
     state = await ackAll(state, setup.ids, setup.clock);
     state = accepted(await reduceSecureRelayV4(state, setup.host, {
-      kind: "retire-member", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "retire-member", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(), deviceId: doomed.guest.deviceId, commitMessageId: removalMessageId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
     expect(state.pendingZombieRemovals).toEqual([]);
 
     const resumedObserver = actor(observerAdmission.guest.deviceId, setup.ids(), "device");
     const resumed = accepted(await reduceSecureRelayV4(state, resumedObserver, {
-      kind: "resume", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(), deviceId: resumedObserver.deviceId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     const ordered = resumed.effects.filter((candidate) =>
@@ -1187,7 +1187,7 @@ describe("protocol-v4 durable delivery and takeover", () => {
     let state = pending.state;
     const pendingMember = state.members.find((member) => member.deviceId === pending.guest.deviceId)!;
     const activated = accepted(await reduceSecureRelayV4(state, setup.host, {
-      kind: "activate", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "activate", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(),
       deviceId: pending.guest.deviceId,
       admissionId: pending.admissionId,
@@ -1211,7 +1211,7 @@ describe("protocol-v4 durable delivery and takeover", () => {
     const resumedObserver = actor(observerAdmission.guest.deviceId, setup.ids(), "device");
     const resumeRequestId = setup.ids();
     const resumed = accepted(await reduceSecureRelayV4(state, resumedObserver, {
-      kind: "resume", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: resumeRequestId, deviceId: resumedObserver.deviceId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     expect(resumed.effects.some((candidate) => candidate.type === "replay-backlog")).toBe(false);
@@ -1224,11 +1224,11 @@ describe("protocol-v4 durable delivery and takeover", () => {
     });
     expect(effect(resumed.effects, "backlog-end").lastMessageId).toBe(resumeRequestId);
     rejected(await reduceSecureRelayV4(resumed.state, resumedObserver, {
-      kind: "order-request", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "order-request", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(),
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }), "active-member-required");
     const completed = accepted(await reduceSecureRelayV4(resumed.state, resumedObserver, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(), lastMessageId: resumeRequestId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     expect(completed.state.members.find((member) => member.deviceId === resumedObserver.deviceId)?.status)
@@ -1338,7 +1338,7 @@ describe("protocol-v4 persisted-state integrity", () => {
     })).state;
     transferState = await ackAll(transferState, setup.ids, setup.clock);
     transferState = accepted(await reduceSecureRelayV4(transferState, setup.host, {
-      kind: "authorize-host-transfer", v: 4, suite: 1, roomInstance: transferState.roomInstance,
+      kind: "authorize-host-transfer", v: 4, suite: 32, roomInstance: transferState.roomInstance,
       requestId: setup.ids(), deviceId: admitted.guest.deviceId,
       offerMessageId: offer.envelope.messageId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
@@ -1376,7 +1376,7 @@ describe("protocol-v4 persisted-state integrity", () => {
     const firstConnection = actor(setup.host.deviceId, setup.ids(), "device");
     const firstResumeId = setup.ids();
     const firstResume = accepted(await reduceSecureRelayV4(setup.state, firstConnection, {
-      kind: "resume", v: 4, suite: 1, roomInstance: setup.state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: setup.state.roomInstance,
       requestId: firstResumeId, deviceId: setup.host.deviceId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     expect(firstResume.state.recentMessages).toHaveLength(MAX_SECURE_REPLAY_RECORDS_V4);
@@ -1392,15 +1392,15 @@ describe("protocol-v4 persisted-state integrity", () => {
     const secondConnection = actor(setup.host.deviceId, setup.ids(), "device");
     const secondResumeId = setup.ids();
     const secondResume = accepted(await reduceSecureRelayV4(firstResume.state, secondConnection, {
-      kind: "resume", v: 4, suite: 1, roomInstance: setup.state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: setup.state.roomInstance,
       requestId: secondResumeId, deviceId: setup.host.deviceId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     rejected(await reduceSecureRelayV4(secondResume.state, secondConnection, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance: setup.state.roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance: setup.state.roomInstance,
       requestId: setup.ids(), lastMessageId: firstResumeId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }), "invalid-reference");
     const completed = accepted(await reduceSecureRelayV4(secondResume.state, secondConnection, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance: setup.state.roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance: setup.state.roomInstance,
       requestId: setup.ids(), lastMessageId: secondResumeId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     expect(completed.state.members[0].resumeRequestId).toBeNull();
@@ -1443,21 +1443,21 @@ describe("protocol-v4 host-gated commits", () => {
     })).state;
     const resumedHost = actor(host.deviceId, ids(), "device");
     const resumed = accepted(await reduceSecureRelayV4(state, resumedHost, {
-      kind: "resume", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), deviceId: host.deviceId,
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     state = resumed.state;
     expect(resumed.effects.some((candidate) => candidate.type === "commit-preview")).toBe(false);
     const resumedEnd = effect(resumed.effects, "backlog-end").lastMessageId;
     const completed = accepted(await reduceSecureRelayV4(state, resumedHost, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), lastMessageId: resumedEnd,
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     state = completed.state;
     expect(effect(completed.effects, "commit-preview").frame.envelope.messageId).toBe(commit.envelope.messageId);
 
     const approved = accepted(await reduceSecureRelayV4(state, resumedHost, {
-      kind: "commit-decision", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "commit-decision", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), messageId: commit.envelope.messageId, decision: "approve",
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     state = approved.state;
@@ -1487,7 +1487,7 @@ describe("protocol-v4 host-gated commits", () => {
     expect(state.members.find((member) => member.deviceId === second.guest.deviceId)?.backlog).toHaveLength(0);
 
     const queued = accepted(await reduceSecureRelayV4(state, second.guest, {
-      kind: "order-request", v: 4, suite: 1, roomInstance: state.roomInstance, requestId: ids(),
+      kind: "order-request", v: 4, suite: 32, roomInstance: state.roomInstance, requestId: ids(),
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     state = queued.state;
     expect(queued.effects.some((candidate) => candidate.type === "order-granted")).toBe(false);
@@ -1521,10 +1521,10 @@ describe("protocol-v4 host-gated commits", () => {
     })).state;
     const queueRequestId = ids();
     state = accepted(await reduceSecureRelayV4(state, second.guest, {
-      kind: "order-request", v: 4, suite: 1, roomInstance: state.roomInstance, requestId: queueRequestId,
+      kind: "order-request", v: 4, suite: 32, roomInstance: state.roomInstance, requestId: queueRequestId,
     }, { now: tick(clock), nextGrantTokenId: ids() })).state;
     const decision = accepted(await reduceSecureRelayV4(state, host, {
-      kind: "commit-decision", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "commit-decision", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), messageId: commit.envelope.messageId, decision: "approve",
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     expect(decision.effects).toContainEqual({
@@ -1556,7 +1556,7 @@ async function createTransferOffer(
   state = await ackAll(state, ids, clock);
   const authorizationId = ids();
   const authorized = accepted(await reduceSecureRelayV4(state, host, {
-    kind: "authorize-host-transfer", v: 4, suite: 1, roomInstance: state.roomInstance,
+    kind: "authorize-host-transfer", v: 4, suite: 32, roomInstance: state.roomInstance,
     requestId: authorizationId, deviceId: target.deviceId, offerMessageId: offer.envelope.messageId,
   }, { now: tick(clock), nextGrantTokenId: ids() }));
   state = await ackAll(authorized.state, ids, clock);
@@ -1583,7 +1583,7 @@ async function completeHostTransfer(
     now: tick(clock), nextGrantTokenId: ids(),
   })).state;
   state = accepted(await reduceSecureRelayV4(state, host, {
-    kind: "application-decision", v: 4, suite: 1, roomInstance: state.roomInstance,
+    kind: "application-decision", v: 4, suite: 32, roomInstance: state.roomInstance,
     requestId: ids(), messageId: acceptance.envelope.messageId, decision: "approve",
   }, { now: tick(clock), nextGrantTokenId: ids() })).state;
   return ackAll(state, ids, clock);
@@ -1598,7 +1598,7 @@ describe("protocol-v4 atomic host transfer", () => {
     const decline = applicationFrame(order.state, order.grant, ids);
     const preview = accepted(await reduceSecureRelayV4(order.state, admitted.guest, decline, { now: tick(clock) }));
     const receipt = {
-      kind: "application-decision", v: 4, suite: 1, roomInstance: initial.roomInstance,
+      kind: "application-decision", v: 4, suite: 32, roomInstance: initial.roomInstance,
       requestId: ids(), messageId: decline.envelope.messageId, decision: "approve",
       declinedAuthorizationId: first.authorizationId,
     } as const;
@@ -1641,7 +1641,7 @@ describe("protocol-v4 atomic host transfer", () => {
     const admitted = await admitMember(initial, host, ids, clock);
     const offered = await createTransferOffer(admitted.state, host, admitted.guest, ids, clock);
     const retry = accepted(await reduceSecureRelayV4(offered.state, host, {
-      kind: "authorize-host-transfer", v: 4, suite: 1,
+      kind: "authorize-host-transfer", v: 4, suite: 32,
       roomInstance: offered.state.roomInstance,
       requestId: offered.authorizationId,
       deviceId: admitted.guest.deviceId,
@@ -1684,7 +1684,7 @@ describe("protocol-v4 atomic host transfer", () => {
     expect(importSecureRelayStateV4(exportSecureRelayStateV4(state))?.hostDeviceId).toBe(host.deviceId);
 
     const approved = accepted(await reduceSecureRelayV4(state, host, {
-      kind: "application-decision", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "application-decision", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), messageId: acceptFrame.envelope.messageId, decision: "approve",
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     state = approved.state;
@@ -1913,7 +1913,7 @@ describe("protocol-v4 durable cleanup and bounded disconnects", () => {
     state = nonHostOrder.state;
     const queuedHostRequestId = ids();
     state = accepted(await reduceSecureRelayV4(state, host, {
-      kind: "order-request", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "order-request", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: queuedHostRequestId,
     }, { now: tick(clock), nextGrantTokenId: ids() })).state;
     expect(state.currentGrant?.deviceId).toBe(second.guest.deviceId);
@@ -1931,7 +1931,7 @@ describe("protocol-v4 durable cleanup and bounded disconnects", () => {
       ]));
     const blockedRequestId = ids();
     const blocked = accepted(await reduceSecureRelayV4(state, second.guest, {
-      kind: "order-request", v: 4, suite: 1,
+      kind: "order-request", v: 4, suite: 32,
       roomInstance: state.roomInstance, requestId: blockedRequestId,
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     expect(effect(blocked.effects, "order-cancelled")).toMatchObject({
@@ -1947,7 +1947,7 @@ describe("protocol-v4 durable cleanup and bounded disconnects", () => {
     let state = initial;
     const guest = actor(ids(), ids(), "invitation");
     const admissionId = ids();
-    const signaturePublicKey = ids(32);
+    const signaturePublicKey = ids(ML_DSA_44_PUBLIC_KEY_BYTES);
     const keyPackage = ids(8);
     state = accepted(await reduceSecureRelayV4(state, guest, {
       kind: "join", requestId: admissionId, signaturePublicKey,
@@ -1988,17 +1988,17 @@ describe("protocol-v4 durable cleanup and bounded disconnects", () => {
 
     const resumedHost = actor(host.deviceId, ids(), "device");
     const resumed = accepted(await reduceSecureRelayV4(state, resumedHost, {
-      kind: "resume", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), deviceId: host.deviceId,
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     state = resumed.state;
     expect(effect(resumed.effects, "zombie-removal-required").deviceId).toBe(guest.deviceId);
     state = accepted(await reduceSecureRelayV4(state, resumedHost, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), lastMessageId: effect(resumed.effects, "backlog-end").lastMessageId,
     }, { now: tick(clock), nextGrantTokenId: ids() })).state;
     rejected(await reduceSecureRelayV4(state, resumedHost, {
-      kind: "retire-member", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "retire-member", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), deviceId: guest.deviceId, commitMessageId: addCommitId,
     }, { now: tick(clock), nextGrantTokenId: ids() }), "invalid-reference");
 
@@ -2027,7 +2027,7 @@ describe("protocol-v4 durable cleanup and bounded disconnects", () => {
     expect(state.pendingZombieRemovals[0].removalCommitMessageId).toBe(removalCommitId);
     const blockedRequestId = ids();
     const blocked = accepted(await reduceSecureRelayV4(state, resumedHost, {
-      kind: "order-request", v: 4, suite: 1,
+      kind: "order-request", v: 4, suite: 32,
       roomInstance: state.roomInstance, requestId: blockedRequestId,
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     expect(effect(blocked.effects, "order-cancelled")).toMatchObject({
@@ -2036,7 +2036,7 @@ describe("protocol-v4 durable cleanup and bounded disconnects", () => {
     state = blocked.state;
     state = await ackAll(state, ids, clock);
     state = accepted(await reduceSecureRelayV4(state, resumedHost, {
-      kind: "retire-member", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "retire-member", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), deviceId: guest.deviceId, commitMessageId: removalCommitId,
     }, { now: tick(clock), nextGrantTokenId: ids() })).state;
     expect(state.pendingZombieRemovals).toHaveLength(0);
@@ -2055,7 +2055,7 @@ describe("protocol-v4 durable cleanup and bounded disconnects", () => {
 
     const resumedGuest = actor(admitted.guest.deviceId, ids(), "device");
     state = accepted(await reduceSecureRelayV4(state, resumedGuest, {
-      kind: "resume", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), deviceId: admitted.guest.deviceId,
     }, { now: firstDeadline - 1, nextGrantTokenId: ids() })).state;
     clock.now = firstDeadline - 1;
@@ -2063,7 +2063,7 @@ describe("protocol-v4 durable cleanup and bounded disconnects", () => {
     const resumeEnd = state.recentMessages.filter((record) => record.kind === "resume-request"
       && record.deviceId === resumedGuest.deviceId).at(-1)!.id;
     state = accepted(await reduceSecureRelayV4(state, resumedGuest, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume-complete", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), lastMessageId: resumeEnd,
     }, { now: tick(clock), nextGrantTokenId: ids() })).state;
 
@@ -2079,7 +2079,7 @@ describe("protocol-v4 durable cleanup and bounded disconnects", () => {
     expect(expiredMember.disconnectExpiresAt).toBeNull();
     expect(state.pendingZombieRemovals[0].admissionCommitMessageId).toBe(admitted.admissionId);
     rejected(await reduceSecureRelayV4(state, actor(admitted.guest.deviceId, ids()), {
-      kind: "resume", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), deviceId: admitted.guest.deviceId,
     }, { now: deadline + 1, nextGrantTokenId: ids() }), "fresh-admission-required");
   });
@@ -2177,7 +2177,7 @@ describe("protocol-v4 bounded persistence", () => {
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
     state = await ackAll(state, setup.ids, setup.clock);
     state = accepted(await reduceSecureRelayV4(state, admitted.guest, {
-      kind: "retire-member", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "retire-member", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: setup.ids(), deviceId: setup.host.deviceId, commitMessageId: removalMessageId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
     expect(state.members.find((member) => member.deviceId === setup.host.deviceId)?.status)
@@ -2188,7 +2188,7 @@ describe("protocol-v4 bounded persistence", () => {
     for (let index = 1; index < MAX_SECURE_RETIRED_TOMBSTONES_V4; index += 1) {
       const deviceId = setup.ids();
       const admissionId = setup.ids();
-      const signaturePublicKey = setup.ids(32);
+      const signaturePublicKey = setup.ids(ML_DSA_44_PUBLIC_KEY_BYTES);
       const keyPackage = setup.ids(8);
       const binding = await memberBinding(
         "admission", state.roomInstance, deviceId, admissionId,
@@ -2253,7 +2253,7 @@ describe("protocol-v4 bounded persistence", () => {
 
     const joining = actor(setup.ids(), setup.ids(), "invitation");
     const admissionId = setup.ids();
-    const signaturePublicKey = setup.ids(32);
+    const signaturePublicKey = setup.ids(ML_DSA_44_PUBLIC_KEY_BYTES);
     const keyPackage = setup.ids(8);
     const join = {
       kind: "join" as const, requestId: admissionId, signaturePublicKey,
@@ -2294,7 +2294,7 @@ describe("protocol-v4 bounded persistence", () => {
 
     const replayingGuest = actor(ids(), ids(), "invitation");
     const replayRequestId = ids();
-    const replaySignaturePublicKey = ids(32);
+    const replaySignaturePublicKey = ids(ML_DSA_44_PUBLIC_KEY_BYTES);
     rejected(await reduceSecureRelayV4(state, replayingGuest, {
       kind: "join",
       requestId: replayRequestId,
@@ -2308,7 +2308,7 @@ describe("protocol-v4 bounded persistence", () => {
 
     const freshGuest = actor(ids(), ids(), "invitation");
     const freshRequestId = ids();
-    const freshSignaturePublicKey = ids(32);
+    const freshSignaturePublicKey = ids(ML_DSA_44_PUBLIC_KEY_BYTES);
     const freshKeyPackage = ids(8);
     rejected(await reduceSecureRelayV4(state, freshGuest, {
       kind: "join",
@@ -2364,7 +2364,7 @@ describe("protocol-v4 bounded persistence", () => {
     }
     const authorizationId = ids();
     state = accepted(await reduceSecureRelayV4(state, host, {
-      kind: "authorize-host-transfer", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "authorize-host-transfer", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: authorizationId, deviceId: admitted.guest.deviceId,
       offerMessageId: offer.envelope.messageId,
     }, { now: tick(clock), nextGrantTokenId: ids() })).state;
@@ -2388,14 +2388,14 @@ describe("protocol-v4 terminal room control", () => {
       now: tick(clock), nextGrantTokenId: ids(),
     })).state;
     state = accepted(await reduceSecureRelayV4(state, host, {
-      kind: "application-decision", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "application-decision", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), messageId: terminalApplication.envelope.messageId, decision: "approve",
     }, { now: tick(clock), nextGrantTokenId: ids() })).state;
     const hostBacklog = state.members.find((member) => member.deviceId === host.deviceId)!.backlog;
     state = await ackThrough(state, host, backlogId(hostBacklog[hostBacklog.length - 1]), ids, clock);
 
     rejected(await reduceSecureRelayV4(state, admitted.guest, {
-      kind: "close-room", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "close-room", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), authorizationMessageId: terminalApplication.envelope.messageId,
     }, { now: tick(clock), nextGrantTokenId: ids() }), "host-required");
     state = accepted(disconnectSecureRelayDeviceV4(state, admitted.guest, {
@@ -2418,7 +2418,7 @@ describe("protocol-v4 terminal room control", () => {
     expect(exportSecureRelayStateV4(state)).toContain(queuedPayloadFrame.envelope.payload);
 
     const closed = accepted(await reduceSecureRelayV4(state, host, {
-      kind: "close-room", v: 4, suite: 1, roomInstance: state.roomInstance,
+      kind: "close-room", v: 4, suite: 32, roomInstance: state.roomInstance,
       requestId: ids(), authorizationMessageId: terminalApplication.envelope.messageId,
     }, { now: tick(clock), nextGrantTokenId: ids() }));
     expect(closed.state.lifecycle).toBe("retired");
@@ -2453,7 +2453,7 @@ describe("protocol-v4 terminal room control", () => {
     })).state;
     state = await ackAll(state, setup.ids, setup.clock);
     const frame = {
-      kind: "close-room" as const, v: 4 as const, suite: 1 as const,
+      kind: "close-room" as const, v: 4 as const, suite: 32 as const,
       roomInstance: state.roomInstance, requestId: setup.ids(),
       authorizationMessageId: authorization.envelope.messageId,
     };
@@ -2477,7 +2477,7 @@ describe("delayed host admission approval", () => {
     const { ids, clock, state: initial } = await setupRoom();
     const guest = actor(ids(), ids(), "invitation");
     const admissionId = ids();
-    const signaturePublicKey = ids(32);
+    const signaturePublicKey = ids(ML_DSA_44_PUBLIC_KEY_BYTES);
     const keyPackage = ids(8);
     const joinedAt = tick(clock);
     let state = accepted(await reduceSecureRelayV4(initial, guest, {
@@ -2521,17 +2521,17 @@ async function successionRoom() {
   const hostSecret = new Uint8Array(32).fill(201);
   const firstSecret = new Uint8Array(32).fill(202);
   const secondSecret = new Uint8Array(32).fill(203);
-  const setup = await setupRoom(idFactory(), { now: 1_000 }, canonicalBase64UrlV4(await getPublicKeyAsync(hostSecret)));
+  const setup = await setupRoom(idFactory(), { now: 1_000 }, canonicalBase64UrlV4(mlDsa44PublicKeyFromSeed(hostSecret)));
   const first = await admitMember(setup.state, setup.host, setup.ids, setup.clock, false,
-    canonicalBase64UrlV4(await getPublicKeyAsync(firstSecret)));
+    canonicalBase64UrlV4(mlDsa44PublicKeyFromSeed(firstSecret)));
   const second = await admitMember(first.state, setup.host, setup.ids, setup.clock, false,
-    canonicalBase64UrlV4(await getPublicKeyAsync(secondSecret)));
+    canonicalBase64UrlV4(mlDsa44PublicKeyFromSeed(secondSecret)));
   const ordered = await requestGrant(second.state, setup.host, setup.ids, setup.clock);
   const policy = await signSecureApplicationEventV4({
     v: 4, roomInstance: setup.roomInstance, eventId: setup.ids(), deviceId: setup.host.deviceId,
     deviceSequence: 1, logicalOrder: ordered.grant.logicalOrder,
     content: { type: "host-succession-policy", deviceIds: [first.guest.deviceId, second.guest.deviceId] },
-  }, (bytes) => signAsync(bytes, hostSecret));
+  }, async (bytes) => mlDsa44SignWithSeed(bytes, hostSecret));
   const frame = { ...applicationFrame(ordered.state, ordered.grant, setup.ids), authorityEvent: policy };
   const registered = accepted(await reduceSecureRelayV4(ordered.state, setup.host, frame, {
     now: tick(setup.clock), nextGrantTokenId: setup.ids(),
@@ -2551,7 +2551,7 @@ describe("preauthorized automatic host succession", () => {
       toDeviceId: setup.first.deviceId, expiresAt: setup.clock.now + 30_000,
     });
     rejected(await reduceSecureRelayV4(lost.state, actor(setup.host.deviceId, setup.ids()), {
-      kind: "resume", v: 4, suite: 1, roomInstance: setup.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: setup.roomInstance,
       requestId: setup.ids(), deviceId: setup.host.deviceId,
     }, { now: setup.clock.now, nextGrantTokenId: setup.ids() }), "fresh-admission-required");
     expect(lost.state.lifecycle).toBe("open");
@@ -2566,13 +2566,13 @@ describe("preauthorized automatic host succession", () => {
       v: 4, roomInstance: setup.roomInstance, eventId: setup.ids(), deviceId: setup.first.deviceId,
       deviceSequence: 2, logicalOrder: ordered.grant.logicalOrder,
       content: { type: "host-succession", action: "accept", policyEventId: setup.policy.eventId, authorizationId },
-    }, (bytes) => signAsync(bytes, setup.firstSecret));
+    }, async (bytes) => mlDsa44SignWithSeed(bytes, setup.firstSecret));
     const frame = {
       ...applicationFrame(ordered.state, ordered.grant, setup.ids),
       relayKind: "host-transfer-accept" as const, authorizationId, authorityEvent: claim,
     };
     rejected(await reduceSecureRelayV4(ordered.state, setup.first, {
-      ...frame, authorityEvent: { ...claim, signature: setup.ids(64) },
+      ...frame, authorityEvent: { ...claim, signature: setup.ids(ML_DSA_44_SIGNATURE_BYTES) },
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }), "invalid-reference");
     const succeeded = accepted(await reduceSecureRelayV4(ordered.state, setup.first, frame, {
       now: tick(setup.clock), nextGrantTokenId: setup.ids(),
@@ -2585,7 +2585,7 @@ describe("preauthorized automatic host succession", () => {
     expect(succeeded.effects.some((entry) => entry.type === "application-preview")).toBe(false);
     expect(importSecureRelayStateV4(exportSecureRelayStateV4(state))).not.toBeNull();
     rejected(await reduceSecureRelayV4(state, actor(setup.host.deviceId, setup.ids()), {
-      kind: "resume", v: 4, suite: 1, roomInstance: setup.roomInstance,
+      kind: "resume", v: 4, suite: 32, roomInstance: setup.roomInstance,
       requestId: setup.ids(), deviceId: setup.host.deviceId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }), "invalid-lifecycle");
     state = await ackAll(state, setup.ids, setup.clock);
@@ -2600,7 +2600,7 @@ describe("preauthorized automatic host succession", () => {
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
     state = await ackAll(state, setup.ids, setup.clock);
     const retired = accepted(await reduceSecureRelayV4(state, setup.first, {
-      kind: "retire-member", v: 4, suite: 1, roomInstance: setup.roomInstance,
+      kind: "retire-member", v: 4, suite: 32, roomInstance: setup.roomInstance,
       requestId: setup.ids(), deviceId: setup.host.deviceId, commitMessageId: removalMessageId,
     }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
     expect(retired.state.pendingZombieRemovals).toEqual([]);
@@ -2620,11 +2620,11 @@ describe("preauthorized automatic host succession", () => {
     expect(state.members.find(m => m.deviceId === host.deviceId)?.disconnectExpiresAt).toBe(clock.now + 120_000);
     const guest = actor(second.deviceId, ids());
     const resume = accepted(await reduceSecureRelayV4(state, guest, {
-      kind: "resume", v: 4, suite: 1, roomInstance, requestId: ids(), deviceId: guest.deviceId,
+      kind: "resume", v: 4, suite: 32, roomInstance, requestId: ids(), deviceId: guest.deviceId,
     }, options()));
     expect(resume.state.pendingHostTransfer).toBeNull();
     const active = accepted(await reduceSecureRelayV4(resume.state, guest, {
-      kind: "resume-complete", v: 4, suite: 1, roomInstance, requestId: ids(),
+      kind: "resume-complete", v: 4, suite: 32, roomInstance, requestId: ids(),
       lastMessageId: effect(resume.effects, "backlog-end").lastMessageId,
     }, options()));
     expect(effect(active.effects, "host-transfer-authorized").toDeviceId).toBe(guest.deviceId);
@@ -2639,12 +2639,12 @@ describe("preauthorized automatic host succession", () => {
       let state = initial;
       for (const member of [first, second, host]) state = accepted(disconnectSecureRelayDeviceV4(state, member, options())).state;
       const begin = (from: SecureRelayStateV4, owner: SecureRelayActorV4) => reduceSecureRelayV4(from, owner, {
-        kind: "resume", v: 4, suite: 1, roomInstance, deviceId: owner.deviceId, requestId: ids(),
+        kind: "resume", v: 4, suite: 32, roomInstance, deviceId: owner.deviceId, requestId: ids(),
       }, options());
       const guest = actor(first.deviceId, ids()), replacement = actor(host.deviceId, ids());
       const replay = accepted(await begin(state, guest));
       const finish = (owner: SecureRelayActorV4, tail: string) => reduceSecureRelayV4(state, owner, {
-        kind: "resume-complete", v: 4, suite: 1, roomInstance, requestId: ids(), lastMessageId: tail,
+        kind: "resume-complete", v: 4, suite: 32, roomInstance, requestId: ids(), lastMessageId: tail,
       }, options());
       state = replay.state;
       expect(state.pendingHostTransfer).toBeNull();
@@ -2751,7 +2751,7 @@ it("does not revoke an accepted automatic succession when another recipient over
     v: 4, roomInstance: setup.roomInstance, eventId: setup.ids(), deviceId: setup.first.deviceId,
     deviceSequence: 2, logicalOrder: ordered.grant.logicalOrder,
     content: { type: "host-succession", action: "accept", policyEventId: setup.policy.eventId, authorizationId },
-  }, (bytes) => signAsync(bytes, setup.firstSecret));
+  }, async (bytes) => mlDsa44SignWithSeed(bytes, setup.firstSecret));
   saturateMemberBacklog(ordered.state, setup.second.deviceId, setup.ids, setup.clock.now);
   const succeeded = accepted(await reduceSecureRelayV4(ordered.state, setup.first, {
     ...applicationFrame(ordered.state, ordered.grant, setup.ids),
@@ -2783,7 +2783,7 @@ for (const finalChoice of ["accept", "reject"] as const) {
         v: 4, roomInstance: setup.roomInstance, eventId: setup.ids(), deviceId: candidate.deviceId,
         deviceSequence: 2, logicalOrder: ordered.grant.logicalOrder,
         content: { type: "host-succession", action, policyEventId: setup.policy.eventId, authorizationId },
-      }, (bytes) => signAsync(bytes, secret));
+      }, async (bytes) => mlDsa44SignWithSeed(bytes, secret));
       const result = accepted(await reduceSecureRelayV4(ordered.state, candidate, {
         ...applicationFrame(ordered.state, ordered.grant, setup.ids),
         relayKind: "host-transfer-accept", authorizationId, authorityEvent: response,
@@ -2825,7 +2825,7 @@ async function prepareSuccessionForRecovery(nearOfferDeadline = false) {
     v: 4, roomInstance: setup.roomInstance, eventId: setup.ids(), deviceId: setup.first.deviceId,
     deviceSequence: 2, logicalOrder: ordered.grant.logicalOrder,
     content: { type: "host-succession", action: "accept", policyEventId: setup.policy.eventId, authorizationId },
-  }, (bytes) => signAsync(bytes, setup.firstSecret));
+  }, async (bytes) => mlDsa44SignWithSeed(bytes, setup.firstSecret));
   const frame: SecureHostTransferAcceptRelayFrameV4 = {
     ...applicationFrame(ordered.state, ordered.grant, setup.ids),
     relayKind: "host-transfer-accept", authorizationId, authorityEvent: response,
@@ -2876,9 +2876,9 @@ it("requires a fresh replay boundary when succession commits during guest resume
   const reconnect = async (from: SecureRelayStateV4) => {
     const guest = actor(second.deviceId, ids(), "device");
     const replay = accepted(await reduceSecureRelayV4(from, guest, {
-      kind: "resume", v: 4, suite: 1, roomInstance, requestId: ids(), deviceId: guest.deviceId,
+      kind: "resume", v: 4, suite: 32, roomInstance, requestId: ids(), deviceId: guest.deviceId,
     }, options()));
-    const complete = { kind: "resume-complete", v: 4, suite: 1, roomInstance, requestId: ids(),
+    const complete = { kind: "resume-complete", v: 4, suite: 32, roomInstance, requestId: ids(),
       lastMessageId: effect(replay.effects, "backlog-end").lastMessageId } as const;
     return { guest, replay, complete };
   };
@@ -2901,10 +2901,10 @@ it("fences the first resume socket even when the second replay has the same hand
   const connect = async (from: SecureRelayStateV4) => {
     const device = actor(second.deviceId, ids(), "device");
     const resumed = accepted(await reduceSecureRelayV4(from, device, {
-      kind: "resume", v: 4, suite: 1, roomInstance, requestId: ids(), deviceId: device.deviceId,
+      kind: "resume", v: 4, suite: 32, roomInstance, requestId: ids(), deviceId: device.deviceId,
     }, options()));
     expect(effect(resumed.effects, "room-state-snapshot").hostDeviceId).toBe(first.deviceId);
-    const completion = { kind: "resume-complete", v: 4, suite: 1, roomInstance,
+    const completion = { kind: "resume-complete", v: 4, suite: 32, roomInstance,
       requestId: ids(), lastMessageId: effect(resumed.effects, "backlog-end").lastMessageId } as const;
     return { device, completion, state: resumed.state };
   };
@@ -2933,7 +2933,7 @@ it("replays a former-host retirement without releasing the next removal after a 
     retirementAdmissionCommitMessageId: former.admissionCommitMessageId,
     envelope: envelope(roomInstance, commitMessageId, "group", ids(8)),
   }, options())).state;
-  const notice = { kind: "retire-member", v: 4, suite: 1, roomInstance,
+  const notice = { kind: "retire-member", v: 4, suite: 32, roomInstance,
     requestId: ids(), deviceId: former.deviceId, commitMessageId } as const;
   const finished = accepted(await reduceSecureRelayV4(await ackAll(removed, ids, clock), first, notice, options()));
   const restored = importSecureRelayStateV4(exportSecureRelayStateV4(finished.state));
@@ -2967,7 +2967,7 @@ describe("M4 successor crash boundaries", () => {
       expect(restored.pendingZombieRemovals).toEqual(expectedMarkers);
       const successor = actor(setup.first.deviceId, setup.ids(), "device");
       const resumed = accepted(await reduceSecureRelayV4(restored, successor, {
-        kind: "resume", v: 4, suite: 1, roomInstance: setup.roomInstance,
+        kind: "resume", v: 4, suite: 32, roomInstance: setup.roomInstance,
         requestId: setup.ids(), deviceId: successor.deviceId,
       }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
       state = resumed.state;
@@ -2978,7 +2978,7 @@ describe("M4 successor crash boundaries", () => {
       }
       // Replay is acknowledged by its exact resume-complete terminator, not a separate delivery ACK.
       state = accepted(await reduceSecureRelayV4(state, successor, {
-        kind: "resume-complete", v: 4, suite: 1, roomInstance: setup.roomInstance,
+        kind: "resume-complete", v: 4, suite: 32, roomInstance: setup.roomInstance,
         requestId: setup.ids(), lastMessageId: effect(resumed.effects, "backlog-end").lastMessageId,
       }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
       if (state.pendingZombieRemovals.length) state = await removeCurrentZombie(state, successor, setup.ids, setup.clock);
@@ -2987,7 +2987,7 @@ describe("M4 successor crash boundaries", () => {
         v: 4, roomInstance: setup.roomInstance, eventId: setup.ids(), deviceId: successor.deviceId,
         deviceSequence: 3, logicalOrder: ordered.grant.logicalOrder,
         content: { type: "host-succession-policy", deviceIds: [setup.second.deviceId] },
-      }, (bytes) => signAsync(bytes, setup.firstSecret));
+      }, async (bytes) => mlDsa44SignWithSeed(bytes, setup.firstSecret));
       state = accepted(await reduceSecureRelayV4(ordered.state, successor, {
         ...applicationFrame(ordered.state, ordered.grant, setup.ids), authorityEvent: policy,
       }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() })).state;
@@ -3033,7 +3033,7 @@ describe("M1 host preview readiness", () => {
       state = await ackThrough(state, admitted.guest, previous.envelope.messageId, setup.ids, setup.clock);
       const requestId = setup.ids();
       const queued = accepted(await reduceSecureRelayV4(state, admitted.guest, {
-        kind: "order-request", v: 4, suite: 1, roomInstance: setup.roomInstance, requestId,
+        kind: "order-request", v: 4, suite: 32, roomInstance: setup.roomInstance, requestId,
       }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
       expect(queued.effects.some((entry) => entry.type === "order-granted")).toBe(false);
       expect(queued.state.currentGrant).toBeNull();
@@ -3045,7 +3045,7 @@ describe("M1 host preview readiness", () => {
       let released;
       if (completion === "delivery-ack") {
         released = accepted(await reduceSecureRelayV4(state, setup.host, {
-          kind: "delivery-ack", v: 4, suite: 1, roomInstance: setup.roomInstance,
+          kind: "delivery-ack", v: 4, suite: 32, roomInstance: setup.roomInstance,
           requestId: setup.ids(), lastMessageId: previous.envelope.messageId,
         }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
       } else {
@@ -3054,11 +3054,11 @@ describe("M1 host preview readiness", () => {
         })).state;
         const host = actor(setup.host.deviceId, setup.ids(), "device");
         const resumed = accepted(await reduceSecureRelayV4(state, host, {
-          kind: "resume", v: 4, suite: 1, roomInstance: setup.roomInstance,
+          kind: "resume", v: 4, suite: 32, roomInstance: setup.roomInstance,
           requestId: setup.ids(), deviceId: host.deviceId,
         }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
         released = accepted(await reduceSecureRelayV4(resumed.state, host, {
-          kind: "resume-complete", v: 4, suite: 1, roomInstance: setup.roomInstance,
+          kind: "resume-complete", v: 4, suite: 32, roomInstance: setup.roomInstance,
           requestId: setup.ids(), lastMessageId: effect(resumed.effects, "backlog-end").lastMessageId,
         }, { now: tick(setup.clock), nextGrantTokenId: setup.ids() }));
       }

@@ -55,6 +55,7 @@ import {
   type MlsTransitionKind,
 } from "./mlsCrypto";
 import type { RoomCryptoLockLease } from "./roomCryptoLock";
+import { signaturePublicKeyHostPinDigest } from "../mlDsa44";
 import { parseInvitationHostPin } from "./roomInvitation";
 import { verifyRoomInvitationMemberBindingWithSecretV4 } from "./secureInvitationAuth";
 import {
@@ -161,7 +162,7 @@ export interface SecureRoomJoinResult {
 
 interface ExpectedJoinHostV4 {
   deviceId: string;
-  signaturePublicKey: string;
+  signaturePublicKeyDigest: string;
 }
 
 export interface SecureRoomAlreadyProcessedResult {
@@ -887,7 +888,7 @@ export class SecureRoomEngine {
     }
     const host = this.roster().find(entry => entry.deviceId === state.hostDeviceId);
     if (!host) throw new SecureRoomEngineError("unauthorized", "host is not in the authenticated roster");
-    return `${this.roomInstance}.${host.deviceId}.${host.signaturePublicKey}`;
+    return `${this.roomInstance}.${host.deviceId}.${signaturePublicKeyHostPinDigest(host.signaturePublicKey)}`;
   }
 
   get currentRetirementBarrier(): SecureRoomRetirementBarrierV4 | null {
@@ -1216,12 +1217,18 @@ export class SecureRoomEngine {
     if (admission?.kind !== "admission") throw new SecureRoomEngineError("unauthorized", "no retained join KeyPackage");
     // A share link may select a later host. Only the local, encrypted admission
     // carries that pin: neither the relay nor a retry can replace the inviting credential.
-    const anchor = admission.joinHostPin === undefined ? binding : parseInvitationHostPin(admission.joinHostPin);
+    const founderDigest = signaturePublicKeyHostPinDigest(binding.signaturePublicKey);
+    const anchor = admission.joinHostPin === undefined
+      ? { roomInstance: binding.roomInstance, deviceId: binding.deviceId, signaturePublicKeyDigest: founderDigest }
+      : parseInvitationHostPin(admission.joinHostPin);
     if (!anchor || anchor.roomInstance !== this.roomInstance || anchor.deviceId === this.deviceId ||
-        (anchor.deviceId === binding.deviceId && anchor.signaturePublicKey !== binding.signaturePublicKey)) {
+        (anchor.deviceId === binding.deviceId && anchor.signaturePublicKeyDigest !== founderDigest)) {
       throw new SecureRoomEngineError("unauthorized", "invitation host pin does not match the room credential");
     }
-    this.expectedJoinHost = { deviceId: anchor.deviceId, signaturePublicKey: anchor.signaturePublicKey };
+    this.expectedJoinHost = {
+      deviceId: anchor.deviceId,
+      signaturePublicKeyDigest: anchor.signaturePublicKeyDigest,
+    };
     if (this.requireSession().isActive()) {
       this.assertExpectedHostInRoster(SecureRoomEngine.normalizeRoster(this.requireSession().roster()));
     }
@@ -3155,7 +3162,7 @@ export class SecureRoomEngine {
     if (
       !isPlainDataRecord(value) || Reflect.ownKeys(value).length !== keys.length ||
       !keys.every((key) => Object.prototype.hasOwnProperty.call(value, key)) ||
-      value.v !== 4 || value.suite !== 1 || value.roomInstance !== this.roomInstance ||
+      value.v !== 4 || value.suite !== 32 || value.roomInstance !== this.roomInstance ||
       value.deviceId !== this.deviceId ||
       canonicalBase64UrlByteLength(value.requestId) !== SECURE_MESSAGE_ID_BYTES ||
       canonicalBase64UrlByteLength(value.tokenId) !== SECURE_MESSAGE_ID_BYTES ||
@@ -3180,7 +3187,7 @@ export class SecureRoomEngine {
     }
     return {
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance: value.roomInstance,
       requestId: value.requestId,
       tokenId: value.tokenId,
@@ -3346,7 +3353,7 @@ export class SecureRoomEngine {
       throw new SecureRoomEngineError("unauthorized", "pending join has no invitation-authorized host");
     }
     const matches = roster.filter((entry) => entry.deviceId === expected.deviceId &&
-      entry.signaturePublicKey === expected.signaturePublicKey);
+      signaturePublicKeyHostPinDigest(entry.signaturePublicKey) === expected.signaturePublicKeyDigest);
     if (matches.length !== 1) {
       throw new SecureRoomEngineError(
         "unauthorized",

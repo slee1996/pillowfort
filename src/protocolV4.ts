@@ -1,15 +1,18 @@
 export const SECURE_ROOM_PROTOCOL_VERSION = 4 as const;
-export const SECURE_ROOM_MLS_CIPHERSUITE = 1 as const;
+export const SECURE_ROOM_MLS_CIPHERSUITE = 32 as const;
 export const SECURE_ROOM_MLS_CIPHERSUITE_NAME =
-  "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519" as const;
-export const SECURE_ROOM_MLS_IMPLEMENTATION = "openmls-0.8.1" as const;
+  "MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44" as const;
+export const SECURE_ROOM_MLS_IMPLEMENTATION = "openmls-0.10.0" as const;
 
 export const SECURE_ROOM_ID_BYTES = 16;
 export const SECURE_DEVICE_ID_BYTES = 16;
 export const SECURE_MESSAGE_ID_BYTES = 16;
+export const SECURE_ROOM_SIGNATURE_PUBLIC_KEY_BYTES = 1312;
+export const SECURE_ROOM_SIGNATURE_BYTES = 2420;
+export const SECURE_HOST_PIN_DIGEST_BYTES = 48;
 export const MAX_MLS_KEY_PACKAGE_BYTES = 16 * 1024;
-export const MAX_MLS_RELAY_PAYLOAD_BYTES = 64 * 1024;
-export const MAX_SECURE_WEBSOCKET_FRAME_BYTES = 96 * 1024;
+export const MAX_MLS_RELAY_PAYLOAD_BYTES = 256 * 1024;
+export const MAX_SECURE_WEBSOCKET_FRAME_BYTES = 384 * 1024;
 
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 
@@ -21,7 +24,7 @@ export type SecureRelayRouteV4 = "host" | "group" | "device";
  */
 export interface SecureMemberHelloV4 {
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   deviceId: string;
   keyPackage: string;
@@ -34,7 +37,7 @@ export interface SecureMemberHelloV4 {
  */
 export interface SecureRelayEnvelopeV4 {
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   messageId: string;
   route: SecureRelayRouteV4;

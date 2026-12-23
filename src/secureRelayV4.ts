@@ -6,6 +6,7 @@ import {
   SECURE_ROOM_ID_BYTES,
   SECURE_ROOM_MLS_CIPHERSUITE,
   SECURE_ROOM_PROTOCOL_VERSION,
+  SECURE_ROOM_SIGNATURE_PUBLIC_KEY_BYTES,
   canonicalBase64UrlByteLength,
   isSecureMemberHelloV4,
   isSecureRelayEnvelopeV4,
@@ -44,9 +45,9 @@ export const MAX_SECURE_REPLAY_RECORDS_V4 = 4096;
 export const MAX_SECURE_KEY_PACKAGE_DIGESTS_V4 =
   MAX_SECURE_RELAY_MEMBERS_V4 + MAX_SECURE_RETIRED_TOMBSTONES_V4;
 export const MAX_SECURE_DEVICE_BACKLOG_ENTRIES_V4 = 24;
-export const MAX_SECURE_DEVICE_BACKLOG_BYTES_V4 = 128 * 1024;
+export const MAX_SECURE_DEVICE_BACKLOG_BYTES_V4 = 512 * 1024;
 export const MAX_SECURE_ZOMBIE_REMOVALS_V4 = MAX_SECURE_RELAY_MEMBERS_V4;
-export const MAX_SECURE_RELAY_STATE_BYTES_V4 = 4 * 1024 * 1024;
+export const MAX_SECURE_RELAY_STATE_BYTES_V4 = 8 * 1024 * 1024;
 export const SECURE_ORDER_GRANT_TTL_MS_V4 = 5_000;
 export const SECURE_APPLICATION_APPROVAL_TTL_MS_V4 = 5_000;
 export const SECURE_COMMIT_APPROVAL_TTL_MS_V4 = 5_000;
@@ -89,7 +90,7 @@ export interface SecureJoinFrameV4 {
 export interface SecureResumeFrameV4 {
   kind: "resume";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   deviceId: string;
@@ -97,7 +98,7 @@ export interface SecureResumeFrameV4 {
 
 export interface SecureLogicalOrderGrantV4 {
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   tokenId: string;
@@ -177,7 +178,7 @@ export type SecureRelayFrameV4 =
 export interface SecureActivateFrameV4 {
   kind: "activate";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   deviceId: string;
@@ -190,7 +191,7 @@ export interface SecureActivateFrameV4 {
 export interface SecureOrderRequestFrameV4 {
   kind: "order-request";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
 }
@@ -198,7 +199,7 @@ export interface SecureOrderRequestFrameV4 {
 export interface SecureAuthorizeHostTransferFrameV4 {
   kind: "authorize-host-transfer";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   deviceId: string;
@@ -208,7 +209,7 @@ export interface SecureAuthorizeHostTransferFrameV4 {
 export interface SecureRetireMemberFrameV4 {
   kind: "retire-member";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   deviceId: string;
@@ -218,7 +219,7 @@ export interface SecureRetireMemberFrameV4 {
 export interface SecureCancelAdmissionFrameV4 {
   kind: "cancel-admission";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   deviceId: string;
@@ -228,7 +229,7 @@ export interface SecureCancelAdmissionFrameV4 {
 export interface SecureCloseRoomFrameV4 {
   kind: "close-room";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   authorizationMessageId: string;
@@ -237,7 +238,7 @@ export interface SecureCloseRoomFrameV4 {
 export interface SecureApplicationDecisionFrameV4 {
   kind: "application-decision";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   messageId: string;
@@ -249,7 +250,7 @@ export interface SecureApplicationDecisionFrameV4 {
 export interface SecureCommitDecisionFrameV4 {
   kind: "commit-decision";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   messageId: string;
@@ -259,7 +260,7 @@ export interface SecureCommitDecisionFrameV4 {
 export interface SecureResumeCompleteFrameV4 {
   kind: "resume-complete";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   lastMessageId: string;
@@ -268,7 +269,7 @@ export interface SecureResumeCompleteFrameV4 {
 export interface SecureDeliveryAckFrameV4 {
   kind: "delivery-ack";
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   requestId: string;
   /** Acknowledge the durable queue prefix ending at this exact message ID. */
@@ -459,7 +460,7 @@ export interface SecureRelayStateV4 {
   revision: number;
   clockHighWater: number;
   v: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   lifecycle: "open" | "retired";
   hostDeviceId: string | null;
@@ -769,7 +770,7 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     const required = ["kind", "requestId", "signaturePublicKey", "hello", "memberBinding"];
     if (!hasExactKeys(value, required, value.kind === "join" ? ["expectedHostId"] : []) ||
         (value.expectedHostId !== undefined && !isDeviceId(value.expectedHostId)) || !isMessageId(value.requestId)
-      || !isFixedBase64Url(value.signaturePublicKey, SHA256_BYTES)) return null;
+      || !isFixedBase64Url(value.signaturePublicKey, SECURE_ROOM_SIGNATURE_PUBLIC_KEY_BYTES)) return null;
     const hello = parseHello(value.hello);
     const memberBinding = parseRoomInvitationMemberBindingV4(value.memberBinding);
     const expectedMode = value.kind === "setup" ? "founder" : "admission";
@@ -793,7 +794,7 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     const keys = ["kind", "v", "suite", "roomInstance", "requestId", "deviceId"];
     if (!parseRoomControlBase(value, keys) || !isDeviceId(value.deviceId)) return null;
     return {
-      kind: "resume", v: 4, suite: 1, roomInstance: value.roomInstance as string,
+      kind: "resume", v: 4, suite: 32, roomInstance: value.roomInstance as string,
       requestId: value.requestId as string, deviceId: value.deviceId,
     };
   }
@@ -895,9 +896,9 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     ];
     if (!parseRoomControlBase(value, keys) || !isDeviceId(value.deviceId)
       || !isMessageId(value.admissionId) || !isMessageId(value.proofMessageId)
-      || !isFixedBase64Url(value.signaturePublicKey, SHA256_BYTES)) return null;
+      || !isFixedBase64Url(value.signaturePublicKey, SECURE_ROOM_SIGNATURE_PUBLIC_KEY_BYTES)) return null;
     return {
-      kind: "activate", v: 4, suite: 1, roomInstance: value.roomInstance as string,
+      kind: "activate", v: 4, suite: 32, roomInstance: value.roomInstance as string,
       requestId: value.requestId as string, deviceId: value.deviceId,
       admissionId: value.admissionId, proofMessageId: value.proofMessageId,
       signaturePublicKey: value.signaturePublicKey,
@@ -907,7 +908,7 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     const keys = ["kind", "v", "suite", "roomInstance", "requestId"];
     if (!parseRoomControlBase(value, keys)) return null;
     return {
-      kind: "order-request", v: 4, suite: 1, roomInstance: value.roomInstance as string,
+      kind: "order-request", v: 4, suite: 32, roomInstance: value.roomInstance as string,
       requestId: value.requestId as string,
     };
   }
@@ -916,7 +917,7 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     if (!parseRoomControlBase(value, keys) || !isDeviceId(value.deviceId)
       || !isMessageId(value.offerMessageId)) return null;
     return {
-      kind: "authorize-host-transfer", v: 4, suite: 1, roomInstance: value.roomInstance as string,
+      kind: "authorize-host-transfer", v: 4, suite: 32, roomInstance: value.roomInstance as string,
       requestId: value.requestId as string, deviceId: value.deviceId, offerMessageId: value.offerMessageId,
     };
   }
@@ -925,7 +926,7 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     if (!parseRoomControlBase(value, keys) || !isDeviceId(value.deviceId)
       || !isMessageId(value.commitMessageId)) return null;
     return {
-      kind: "retire-member", v: 4, suite: 1, roomInstance: value.roomInstance as string,
+      kind: "retire-member", v: 4, suite: 32, roomInstance: value.roomInstance as string,
       requestId: value.requestId as string, deviceId: value.deviceId,
       commitMessageId: value.commitMessageId,
     };
@@ -935,7 +936,7 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     if (!parseRoomControlBase(value, keys) || !isDeviceId(value.deviceId)
       || !isMessageId(value.admissionId)) return null;
     return {
-      kind: "cancel-admission", v: 4, suite: 1, roomInstance: value.roomInstance as string,
+      kind: "cancel-admission", v: 4, suite: 32, roomInstance: value.roomInstance as string,
       requestId: value.requestId as string, deviceId: value.deviceId, admissionId: value.admissionId,
     };
   }
@@ -943,7 +944,7 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     const keys = ["kind", "v", "suite", "roomInstance", "requestId", "authorizationMessageId"];
     if (!parseRoomControlBase(value, keys) || !isMessageId(value.authorizationMessageId)) return null;
     return {
-      kind: "close-room", v: 4, suite: 1, roomInstance: value.roomInstance as string,
+      kind: "close-room", v: 4, suite: 32, roomInstance: value.roomInstance as string,
       requestId: value.requestId as string, authorizationMessageId: value.authorizationMessageId,
     };
   }
@@ -956,7 +957,7 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     if (!parseRoomControlBase(value, keys) || !isMessageId(value.messageId)
       || (value.decision !== "approve" && value.decision !== "reject")) return null;
     return {
-      kind: value.kind, v: 4, suite: 1,
+      kind: value.kind, v: 4, suite: 32,
       roomInstance: value.roomInstance as string, requestId: value.requestId as string,
       messageId: value.messageId, decision: value.decision,
       ...(value.kind === "application-decision" && isMessageId(value.declinedAuthorizationId) &&
@@ -967,7 +968,7 @@ export function parseSecureClientFrameV4(input: unknown): SecureClientFrameV4 | 
     const keys = ["kind", "v", "suite", "roomInstance", "requestId", "lastMessageId"];
     if (!parseRoomControlBase(value, keys) || !isMessageId(value.lastMessageId)) return null;
     return {
-      kind: value.kind, v: 4, suite: 1,
+      kind: value.kind, v: 4, suite: 32,
       roomInstance: value.roomInstance as string, requestId: value.requestId as string,
       lastMessageId: value.lastMessageId,
     };
@@ -1137,7 +1138,7 @@ function parseMember(value: unknown): SecureRelayMemberStateV4 | null {
   if (!isPlainDataRecord(value)
     || (!hasExactKeys(value, legacyKeys) && !hasExactKeys(value, keys))
     || !isDeviceId(value.deviceId)
-    || !isFixedBase64Url(value.signaturePublicKey, SHA256_BYTES)
+    || !isFixedBase64Url(value.signaturePublicKey, SECURE_ROOM_SIGNATURE_PUBLIC_KEY_BYTES)
     || !memberBinding || memberBinding.deviceId !== value.deviceId
     || memberBinding.signaturePublicKey !== value.signaturePublicKey
     || !["pending", "active", "disconnected", "retired"].includes(value.status as string)
@@ -1375,7 +1376,7 @@ export function parseSecureRelayStateV4(value: unknown): SecureRelayStateV4 | nu
   ];
   if (!isPlainDataRecord(value) || !hasExactKeys(value, keys, ["hostSuccession"])
     || value.schema !== SECURE_RELAY_STATE_SCHEMA_V4 || !isPositiveSafeInteger(value.revision)
-    || !isSafeTimestamp(value.clockHighWater) || value.v !== 4 || value.suite !== 1
+    || !isSafeTimestamp(value.clockHighWater) || value.v !== 4 || value.suite !== 32
     || !isRoomInstance(value.roomInstance) || (value.lifecycle !== "open" && value.lifecycle !== "retired")
     || !(value.hostDeviceId === null || isDeviceId(value.hostDeviceId))
     || !isPlainDataArray(value.members) || value.members.length < 1
@@ -1758,7 +1759,7 @@ export function parseSecureRelayStateV4(value: unknown): SecureRelayStateV4 | nu
     revision: value.revision,
     clockHighWater: value.clockHighWater,
     v: 4,
-    suite: 1,
+    suite: 32,
     roomInstance: value.roomInstance,
     lifecycle,
     hostDeviceId: value.hostDeviceId,
@@ -2698,7 +2699,7 @@ function keyPackageDelivery(
     memberBinding: member.memberBinding,
     hello: {
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance: state.roomInstance,
       deviceId: member.deviceId,
       keyPackage: member.keyPackage,
@@ -2815,7 +2816,7 @@ function issueNextGrant(
   const entry = state.orderQueue.shift()!;
   const grant: SecureGrantStateV4 = {
     v: 4,
-    suite: 1,
+    suite: 32,
     roomInstance: state.roomInstance,
     requestId: entry.requestId,
     tokenId,
@@ -2845,7 +2846,7 @@ function issueAdmissionProofGrant(
   if (now >= pending.admissionExpiresAt) return "grant-expired";
   const grant: SecureGrantStateV4 = {
     v: 4,
-    suite: 1,
+    suite: 32,
     roomInstance: state.roomInstance,
     requestId: pending.admissionId,
     tokenId,
@@ -3215,7 +3216,7 @@ export async function createSecureRelayStateV4(
     revision: 1,
     clockHighWater: now,
     v: 4,
-    suite: 1,
+    suite: 32,
     roomInstance: frame.hello.roomInstance,
     lifecycle: "open",
     hostDeviceId: actor.deviceId,

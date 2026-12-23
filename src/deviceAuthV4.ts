@@ -1,4 +1,8 @@
-import { verifyAsync } from "@noble/ed25519";
+import {
+  ML_DSA_44_PUBLIC_KEY_BYTES,
+  ML_DSA_44_SIGNATURE_BYTES,
+  mlDsa44Verify,
+} from "./mlDsa44";
 import { normalizeRoomId } from "./entitlements";
 import {
   SECURE_DEVICE_ID_BYTES,
@@ -11,8 +15,8 @@ import {
 import { fromBase64Url, toBase64Url } from "./roomAuth";
 
 export const SECURE_DEVICE_AUTH_CHALLENGE_BYTES_V4 = 32;
-export const SECURE_DEVICE_AUTH_SIGNATURE_BYTES_V4 = 64;
-export const SECURE_DEVICE_AUTH_PUBLIC_KEY_BYTES_V4 = 32;
+export const SECURE_DEVICE_AUTH_SIGNATURE_BYTES_V4 = ML_DSA_44_SIGNATURE_BYTES;
+export const SECURE_DEVICE_AUTH_PUBLIC_KEY_BYTES_V4 = ML_DSA_44_PUBLIC_KEY_BYTES;
 
 const DEVICE_RESUME_DOMAIN_V4 = "pillowfort:secure-device-resume:v4";
 const UTF8 = new TextEncoder();
@@ -82,13 +86,15 @@ export async function verifySecureDeviceResumeProofV4(
   const publicKey = fromBase64Url(signaturePublicKey, SECURE_DEVICE_AUTH_PUBLIC_KEY_BYTES_V4);
   if (!signature || !publicKey) return false;
   try {
-    return await verifyAsync(
+    return mlDsa44Verify(
       signature,
       secureDeviceResumeProofBytesV4(context),
       publicKey,
-      { zip215: false },
     );
   } catch {
     return false;
+  } finally {
+    signature.fill(0);
+    publicKey.fill(0);
   }
 }

@@ -20,10 +20,10 @@ function randomId(): string {
 }
 
 describe("protocol v4 bounded wire contract", () => {
-  it("pins the reviewed MLS core and mandatory RFC 9420 ciphersuite", () => {
-    expect(SECURE_ROOM_MLS_IMPLEMENTATION).toBe("openmls-0.8.1");
+  it("pins the reviewed MLS core and mandatory post-quantum ciphersuite", () => {
+    expect(SECURE_ROOM_MLS_IMPLEMENTATION).toBe("openmls-0.10.0");
     expect(SECURE_ROOM_MLS_CIPHERSUITE_NAME).toBe(
-      "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519"
+      "MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44"
     );
   });
 
@@ -41,13 +41,14 @@ describe("protocol v4 bounded wire contract", () => {
   it("rejects legacy, cross-version, unknown-field, and oversized member hellos", () => {
     const valid = {
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance: randomId(),
       deviceId: randomId(),
       keyPackage: base64Url(new Uint8Array([1, 2, 3])),
     };
     expect(isSecureMemberHelloV4(valid)).toBe(true);
     expect(isSecureMemberHelloV4({ ...valid, v: 3 })).toBe(false);
+    expect(isSecureMemberHelloV4({ ...valid, suite: 1 })).toBe(false);
     expect(isSecureMemberHelloV4({ ...valid, suite: 3 })).toBe(false);
     expect(isSecureMemberHelloV4({ ...valid, downgrade: true })).toBe(false);
     expect(isSecureMemberHelloV4(Object.assign(Object.create({ v: 4 }), valid))).toBe(false);
@@ -66,7 +67,7 @@ describe("protocol v4 bounded wire contract", () => {
     const roomInstance = randomId();
     const valid = {
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance,
       messageId: randomId(),
       route: "group",

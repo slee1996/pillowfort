@@ -8,6 +8,7 @@ import {
   secureRelayChunkKeyV4,
 } from "../src/secureRelayPersistenceV4";
 import { createSecureRelayStateV4, type SecureRelayStateV4 } from "../src/secureRelayV4";
+import { ML_DSA_44_PUBLIC_KEY_BYTES, ML_DSA_44_SIGNATURE_BYTES } from "../src/mlDsa44";
 import { toBase64Url } from "../src/roomAuth";
 import { ROOM_INVITATION_AUTH_KDF_V4 } from "../src/roomInvitationAuthV4";
 import { roomInvitationKeyPackageDigestV4 } from "../src/roomInvitationMemberBindingV4";
@@ -25,10 +26,10 @@ async function state(): Promise<SecureRelayStateV4> {
   }, {
     kind: "setup",
     requestId: id(4),
-    signaturePublicKey: id(5, 32),
+    signaturePublicKey: id(5, ML_DSA_44_PUBLIC_KEY_BYTES),
     hello: {
       v: 4,
-      suite: 1,
+      suite: 32,
       roomInstance: id(1),
       deviceId: id(2),
       keyPackage,
@@ -41,9 +42,9 @@ async function state(): Promise<SecureRelayStateV4> {
       roomInstance: id(1),
       deviceId: id(2),
       admissionId: id(4),
-      signaturePublicKey: id(5, 32),
+      signaturePublicKey: id(5, ML_DSA_44_PUBLIC_KEY_BYTES),
       keyPackageDigest: await roomInvitationKeyPackageDigestV4(keyPackage),
-      proof: id(9, 64),
+      proof: id(9, ML_DSA_44_SIGNATURE_BYTES),
     },
   }, 1);
   if (!created.ok) throw new Error(created.code);
@@ -55,7 +56,7 @@ describe("secure relay Durable Object persistence", () => {
     const original = await state();
     const prepared = await prepareSecureRelayPersistenceV4({
       roomId: "pillowfort",
-      roomAuthPublicKey: id(7, 32),
+      roomAuthPublicKey: id(7, ML_DSA_44_PUBLIC_KEY_BYTES),
       state: original,
       generation: 1,
     });
@@ -69,7 +70,7 @@ describe("secure relay Durable Object persistence", () => {
     expect(await restoreSecureRelayPersistenceV4(prepared.manifest, tampered)).toBeNull();
     expect(await restoreSecureRelayPersistenceV4({
       ...prepared.manifest,
-      roomAuthPublicKey: id(8, 32),
+      roomAuthPublicKey: id(8, ML_DSA_44_PUBLIC_KEY_BYTES),
     }, prepared.chunks)).toBeNull();
     expect(await restoreSecureRelayPersistenceV4(prepared.manifest, [])).toBeNull();
     expect(await restoreSecureRelayPersistenceV4(prepared.manifest, [...prepared.chunks, "extra"])).toBeNull();
@@ -87,7 +88,7 @@ describe("secure relay Durable Object persistence", () => {
   it("rejects malformed manifests and out-of-range chunk keys", async () => {
     const prepared = await prepareSecureRelayPersistenceV4({
       roomId: "pillowfort",
-      roomAuthPublicKey: id(7, 32),
+      roomAuthPublicKey: id(7, ML_DSA_44_PUBLIC_KEY_BYTES),
       state: await state(),
       generation: 0,
     });

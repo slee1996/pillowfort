@@ -97,20 +97,21 @@ unsafe impl std::alloc::GlobalAlloc for WipingAllocator {
 #[global_allocator]
 static GLOBAL_ALLOCATOR: WipingAllocator = WipingAllocator;
 
-const CIPHERSUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+const CIPHERSUITE: Ciphersuite =
+    Ciphersuite::MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44;
 const SNAPSHOT_MAGIC: &[u8; 8] = b"PFMLS\0\0\x01";
 const SNAPSHOT_VERSION: u16 = 1;
-const CIPHERSUITE_ID: u16 = 1;
+const CIPHERSUITE_ID: u16 = 0x0020;
 const ROOM_BINDING_BYTES: usize = 16;
 const IDENTITY_BYTES: usize = 16;
-const ED25519_PUBLIC_KEY_BYTES: usize = 32;
-const ED25519_SIGNATURE_BYTES: usize = 64;
+const MLDSA44_PUBLIC_KEY_BYTES: usize = 1_312;
+const MLDSA44_SIGNATURE_BYTES: usize = 2_420;
 const MAX_KEY_PACKAGE_BYTES: usize = 16 * 1024;
-const MAX_MLS_MESSAGE_BYTES: usize = 64 * 1024;
+const MAX_MLS_MESSAGE_BYTES: usize = 128 * 1024;
 const MAX_SIGNATURE_PAYLOAD_BYTES: usize = 64 * 1024;
 const MAX_APPLICATION_BYTES: usize = 60 * 1024;
-const MAX_RATCHET_TREE_BYTES: usize = 64 * 1024;
-const MAX_SNAPSHOT_BYTES: usize = 8 * 1024 * 1024;
+const MAX_RATCHET_TREE_BYTES: usize = 256 * 1024;
+const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_STORAGE_RECORDS: usize = 4_096;
 const MAX_STORAGE_KEY_BYTES: usize = 64 * 1024;
 const MAX_STORAGE_VALUE_BYTES: usize = 2 * 1024 * 1024;
@@ -246,7 +247,7 @@ fn serialize_message(message: &MlsMessageOut) -> AdapterResult<Vec<u8>> {
         .tls_serialize_detached()
         .map_err(|error| message_error("MLS message serialization failed", error))?;
     if encoded.len() > MAX_MLS_MESSAGE_BYTES {
-        return Err("MLS message exceeds the 64 KiB relay limit".to_string());
+        return Err("MLS message exceeds the 128 KiB relay limit".to_string());
     }
     Ok(encoded)
 }
@@ -303,7 +304,7 @@ fn push_bytes(output: &mut Vec<u8>, value: &[u8], label: &str) -> AdapterResult<
     push_u32(output, length);
     output.extend_from_slice(value);
     if output.len() > MAX_SNAPSHOT_BYTES {
-        return Err("snapshot exceeds the 8 MiB persistence limit".to_string());
+        return Err("snapshot exceeds the 16 MiB persistence limit".to_string());
     }
     Ok(())
 }
@@ -437,10 +438,10 @@ fn decode_snapshot(bytes: &[u8]) -> AdapterResult<SnapshotData> {
     validate_fixed(&room_binding, ROOM_BINDING_BYTES, "room binding")?;
     let identity = reader.bytes(IDENTITY_BYTES, "identity")?;
     validate_fixed(&identity, IDENTITY_BYTES, "identity")?;
-    let signature_public_key = reader.bytes(ED25519_PUBLIC_KEY_BYTES, "signature public key")?;
+    let signature_public_key = reader.bytes(MLDSA44_PUBLIC_KEY_BYTES, "signature public key")?;
     validate_fixed(
         &signature_public_key,
-        ED25519_PUBLIC_KEY_BYTES,
+        MLDSA44_PUBLIC_KEY_BYTES,
         "signature public key",
     )?;
     let group_id = reader.bytes(ROOM_BINDING_BYTES, "group ID")?;
@@ -465,7 +466,7 @@ fn decode_snapshot(bytes: &[u8]) -> AdapterResult<SnapshotData> {
 
     let signed_length = reader.position;
     let signature_length = usize::from(reader.u16("snapshot signature length")?);
-    if signature_length != ED25519_SIGNATURE_BYTES {
+    if signature_length != MLDSA44_SIGNATURE_BYTES {
         return Err("snapshot signature has the wrong length".to_string());
     }
     let signature = reader
@@ -651,7 +652,7 @@ impl MlsSession {
             copy_fixed_from_js(&identity, IDENTITY_BYTES, "identity").map_err(js_error)?;
 
         let provider = OpenMlsRustCrypto::default();
-        let signer = SignatureKeyPair::new(SignatureScheme::ED25519)
+        let signer = SignatureKeyPair::new(SignatureScheme::MLDSA44)
             .map_err(|error| js_error(message_error("identity generation failed", error)))?;
         signer
             .store(provider.storage())
@@ -755,7 +756,7 @@ impl MlsSession {
                 .tls_serialize_detached()
                 .map_err(|error| message_error("ratchet tree serialization failed", error))?;
             if ratchet_tree.len() > MAX_RATCHET_TREE_BYTES {
-                return Err("ratchet tree exceeds the 64 KiB limit".to_string());
+                return Err("ratchet tree exceeds the 256 KiB limit".to_string());
             }
             self.transition(
                 2,
@@ -1014,6 +1015,10 @@ impl MlsSession {
                         summary,
                     )
                 }
+                ProcessedMessageContent::OwnPendingCommit
+                | ProcessedMessageContent::OwnPrivateMessage => {
+                    Err("MLS message claims this session's own leaf as sender".to_string())
+                }
             }
         })();
         self.finish(result)
@@ -1035,9 +1040,9 @@ impl MlsSession {
             .signer
             .sign(&data)
             .map_err(|error| js_error(message_error("signature generation failed", error)))?;
-        if signature.len() != ED25519_SIGNATURE_BYTES {
+        if signature.len() != MLDSA44_SIGNATURE_BYTES {
             return Err(JsError::new(
-                "Ed25519 signer returned the wrong signature length",
+                "ML-DSA-44 signer returned the wrong signature length",
             ));
         }
         Ok(signature)
@@ -1063,7 +1068,7 @@ impl MlsSession {
         provider
             .crypto()
             .verify_signature(
-                SignatureScheme::ED25519,
+                SignatureScheme::MLDSA44,
                 &decoded.signed_payload,
                 &decoded.signature_public_key,
                 &decoded.signature,
@@ -1086,7 +1091,7 @@ impl MlsSession {
         let signer = SignatureKeyPair::read(
             provider.storage(),
             &decoded.signature_public_key,
-            SignatureScheme::ED25519,
+            SignatureScheme::MLDSA44,
         )
         .ok_or_else(|| JsError::new("snapshot does not contain its signing identity"))?;
         if signer.public() != decoded.signature_public_key.as_slice() {
@@ -1164,10 +1169,10 @@ impl MlsSession {
 impl Drop for MlsSession {
     fn drop(&mut self) {
         // OpenMLS' in-memory provider owns serialized secret material in byte
-        // vectors.  Clear those allocations before the map is released.  The
-        // upstream basic-credential type does not currently expose its private
-        // vector for zeroization, so this is best-effort rather than a claim of
-        // perfect physical erasure of every allocator copy.
+        // vectors. Clear those allocations before the map is released.
+        // OpenMLS 0.10's basic-credential private seed is stored in
+        // `SecretVLBytes` (ZeroizeOnDrop), and our WASM global allocator wipes
+        // every deallocated buffer on release.
         if let Ok(mut values) = self.provider.storage().values.write() {
             for (mut key, mut value) in values.drain() {
                 key.zeroize();
@@ -1281,10 +1286,10 @@ impl MlsSession {
                 .ok_or_else(|| "snapshot size overflowed".to_string())?;
         }
         output_capacity = output_capacity
-            .checked_add(2 + ED25519_SIGNATURE_BYTES)
+            .checked_add(2 + MLDSA44_SIGNATURE_BYTES)
             .ok_or_else(|| "snapshot size overflowed".to_string())?;
         if output_capacity > MAX_SNAPSHOT_BYTES {
-            return Err("snapshot exceeds the 8 MiB persistence limit".to_string());
+            return Err("snapshot exceeds the 16 MiB persistence limit".to_string());
         }
         let mut output = Vec::with_capacity(output_capacity);
         output.extend_from_slice(SNAPSHOT_MAGIC);
@@ -1312,13 +1317,13 @@ impl MlsSession {
             .signer
             .sign(&output)
             .map_err(|error| message_error("snapshot signing failed", error))?;
-        if signature.len() != ED25519_SIGNATURE_BYTES {
+        if signature.len() != MLDSA44_SIGNATURE_BYTES {
             return Err("snapshot signer returned the wrong signature length".to_string());
         }
-        push_u16(&mut output, ED25519_SIGNATURE_BYTES as u16);
+        push_u16(&mut output, MLDSA44_SIGNATURE_BYTES as u16);
         output.extend_from_slice(&signature);
         if output.len() > MAX_SNAPSHOT_BYTES {
-            return Err("snapshot exceeds the 8 MiB persistence limit".to_string());
+            return Err("snapshot exceeds the 16 MiB persistence limit".to_string());
         }
         Ok(output)
     }

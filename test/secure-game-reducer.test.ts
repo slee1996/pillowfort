@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
+import { mlDsa44PublicKeyFromSeed, mlDsa44SignWithSeed } from "../src/mlDsa44";
 import {
   canonicalBase64UrlV4,
   canonicalJsonV4,
@@ -33,7 +33,7 @@ interface TestMember {
 
 async function member(fill: number, displayName: string, profiled = true): Promise<TestMember> {
   const secretKey = new Uint8Array(32).fill(fill);
-  const publicKey = await getPublicKeyAsync(secretKey);
+  const publicKey = mlDsa44PublicKeyFromSeed(secretKey);
   return {
     secretKey,
     credential: {
@@ -85,7 +85,7 @@ async function signedEvent(
     deviceSequence: overrides.deviceSequence ?? (stateMember?.lastSequence ?? 0) + 1,
     logicalOrder: overrides.logicalOrder ?? state.logicalOrder + 1,
     content,
-  }, (bytes) => signAsync(bytes, actor.secretKey));
+  }, async (bytes) => mlDsa44SignWithSeed(bytes, actor.secretKey));
 }
 
 async function apply(
@@ -163,7 +163,7 @@ describe("secure room deterministic reducer", () => {
       deviceSequence: 3,
       logicalOrder: 7,
       content: { type: "state-snapshot", state: snapshot },
-    }, (bytes) => signAsync(bytes, alice.secretKey));
+    }, async (bytes) => mlDsa44SignWithSeed(bytes, alice.secretKey));
     const restored = await reduceSecureRoomEventV4(empty, event, members.map((entry) => entry.credential));
     expect(restored.ok).toBe(true);
     if (!restored.ok) throw new Error(restored.code);
@@ -184,7 +184,7 @@ describe("secure room deterministic reducer", () => {
       deviceSequence: 4,
       logicalOrder: 8,
       content: { type: "state-snapshot", state: refreshedSnapshot },
-    }, (bytes) => signAsync(bytes, alice.secretKey));
+    }, async (bytes) => mlDsa44SignWithSeed(bytes, alice.secretKey));
     const refreshed = await reduceSecureRoomEventV4(
       restored.state,
       refreshEvent,
@@ -223,7 +223,7 @@ describe("secure room deterministic reducer", () => {
       deviceSequence: 5,
       logicalOrder: 9,
       content: { type: "state-snapshot", state: rewrittenSnapshot },
-    }, (bytes) => signAsync(bytes, alice.secretKey));
+    }, async (bytes) => mlDsa44SignWithSeed(bytes, alice.secretKey));
     expect(await reduceSecureRoomEventV4(
       refreshed.state,
       rewriteEvent,
@@ -238,7 +238,7 @@ describe("secure room deterministic reducer", () => {
       deviceSequence: 1,
       logicalOrder: 7,
       content: { type: "state-snapshot", state: snapshot },
-    }, (bytes) => signAsync(bytes, bob.secretKey));
+    }, async (bytes) => mlDsa44SignWithSeed(bytes, bob.secretKey));
     expect(await reduceSecureRoomEventV4(empty, wrongSignerEvent, members.map((entry) => entry.credential)))
       .toEqual({ ok: false, code: "invalid-transition" });
 
@@ -257,7 +257,7 @@ describe("secure room deterministic reducer", () => {
       deviceSequence: 3,
       logicalOrder: 7,
       content: { type: "state-snapshot", state: rogueSnapshot },
-    }, (bytes) => signAsync(bytes, alice.secretKey));
+    }, async (bytes) => mlDsa44SignWithSeed(bytes, alice.secretKey));
     expect(await reduceSecureRoomEventV4(empty, rogueMemberEvent, members.map((entry) => entry.credential)))
       .toEqual({ ok: false, code: "invalid-transition" });
 
@@ -281,7 +281,7 @@ describe("secure room deterministic reducer", () => {
       deviceSequence: 3,
       logicalOrder: 7,
       content: { type: "state-snapshot", state: wrongHostSnapshot },
-    }, (bytes) => signAsync(bytes, alice.secretKey));
+    }, async (bytes) => mlDsa44SignWithSeed(bytes, alice.secretKey));
     expect(await reduceSecureRoomEventV4(empty, wrongHostEvent, wrongHostMembers.map((entry) => entry.credential)))
       .toEqual({ ok: false, code: "invalid-transition" });
   });
@@ -336,7 +336,7 @@ describe("secure room deterministic reducer", () => {
       deviceSequence: 3,
       logicalOrder: 5,
       content: { type: "state-snapshot", state: redacted },
-    }, (bytes) => signAsync(bytes, alice.secretKey));
+    }, async (bytes) => mlDsa44SignWithSeed(bytes, alice.secretKey));
 
     const aliceView = await reduceSecureRoomEventV4(incumbent, bootstrap, membership);
     const bobView = await reduceSecureRoomEventV4(structuredClone(incumbent), bootstrap, membership);
@@ -406,7 +406,7 @@ describe("secure room deterministic reducer", () => {
         deviceSequence: 3,
         logicalOrder: 5,
         content: { type: "state-snapshot", state: tampered },
-      }, (bytes) => signAsync(bytes, alice.secretKey));
+      }, async (bytes) => mlDsa44SignWithSeed(bytes, alice.secretKey));
       expect(await reduceSecureRoomEventV4(incumbent, event, membership))
         .toEqual({ ok: false, code: "invalid-transition" });
     }

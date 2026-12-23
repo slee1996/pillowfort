@@ -34,15 +34,15 @@ const HEADER_BYTES = 8 + 2 + 2 + 2 + SECURE_ROOM_ID_BYTES + SALT_BYTES + NONCE_B
 const WRAP_DOMAIN = UTF8.encode("pillowfort:secure-room-state:v1\0");
 const CREDENTIAL_STORE_KEY_DOMAIN = UTF8.encode("pillowfort:secure-room-credential-state-key:v1\0");
 const OPAQUE_STATE_KEY_PREFIX = "pfri1_";
-const MAX_PERSISTED_BYTES = 8 * 1024 * 1024;
+const MAX_PERSISTED_BYTES = 24 * 1024 * 1024;
 const MAX_PLAINTEXT_BYTES = MAX_PERSISTED_BYTES - HEADER_BYTES - GCM_TAG_BYTES;
 const MAX_PENDING_OUTBOX_ENTRIES = 32;
-const MAX_PENDING_OUTBOX_BYTES = 512 * 1024;
-const MAX_OUTBOX_ARTIFACT_BYTES = 64 * 1024;
+const MAX_PENDING_OUTBOX_BYTES = 2 * 1024 * 1024;
+const MAX_OUTBOX_ARTIFACT_BYTES = 256 * 1024;
 const MAX_PENDING_COMMIT_SECRETS = 8;
 const MAX_PENDING_RELAY_CONTROLS = 16;
 const MAX_PROCESSED_DELIVERIES = 256;
-const MAX_MLS_SNAPSHOT_BYTES = 6 * 1024 * 1024;
+const MAX_MLS_SNAPSHOT_BYTES = 16 * 1024 * 1024;
 const MAX_U64 = (1n << 64n) - 1n;
 
 export const SECURE_ROOM_STATE_FORMAT_VERSION = STATE_FORMAT_VERSION;
@@ -194,7 +194,7 @@ export interface SecureRoomPendingCommitRollbackV1 {
 interface SerializedSecureRoomStateV1 {
   v: 1;
   protocol: 4;
-  suite: 1;
+  suite: 32;
   roomInstance: string;
   deviceId: string;
   mlsSnapshot: string;

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
+import {
+  ML_DSA_44_PUBLIC_KEY_BYTES,
+  ML_DSA_44_SIGNATURE_BYTES,
+  mlDsa44PublicKeyFromSeed,
+  mlDsa44SignWithSeed,
+} from "../src/mlDsa44";
 import { createRoomInvitationAuthV4, createRoomInvitationMemberBindingV4 } from "../src/participant/secureInvitationAuth";
 import { createRoomAuthPayload } from "../client/src/services/chatCrypto";
 import { Room, type Env } from "../src/index";
@@ -160,7 +165,7 @@ async function sendSecureSetup(options: {
   const roomInstance = generateSecureRelayIdV4();
   const requestId = generateSecureRelayIdV4();
   const signatureSeed = crypto.getRandomValues(new Uint8Array(32));
-  const signaturePublicKey = toBase64Url(await getPublicKeyAsync(signatureSeed));
+  const signaturePublicKey = toBase64Url(mlDsa44PublicKeyFromSeed(signatureSeed));
   const keyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
   const socket = new TestSocket({
     name: "", hash: options.source, isHost: false, hostRejected: false,
@@ -175,13 +180,13 @@ async function sendSecureSetup(options: {
   const frame = {
     kind: "secure-authenticate" as const,
     v: 4 as const,
-    suite: 1 as const,
+    suite: 32 as const,
     mode: "setup" as const,
     frame: {
       kind: "setup" as const,
       requestId,
       signaturePublicKey,
-      hello: { v: 4 as const, suite: 1 as const, roomInstance, deviceId, keyPackage },
+      hello: { v: 4 as const, suite: 32 as const, roomInstance, deviceId, keyPackage },
       memberBinding: await founderBinding({
         roomId: options.roomId,
         roomInstance,
@@ -925,7 +930,7 @@ describe("protocol-v4 Durable Object runtime", () => {
     const deviceId = generateSecureRelayIdV4();
     const roomInstance = generateSecureRelayIdV4();
     const requestId = generateSecureRelayIdV4();
-    const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(ML_DSA_44_PUBLIC_KEY_BYTES)));
     const authorizedKeyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
     const substitutedKeyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
     const roomSecret = "substitution-resistant invitation secret";
@@ -942,10 +947,10 @@ describe("protocol-v4 Durable Object runtime", () => {
     }, state.storage.events);
     state.sockets.push(socket);
     await room.webSocketMessage(socket as unknown as WebSocket, JSON.stringify({
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "setup",
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "setup",
       frame: {
         kind: "setup", requestId, signaturePublicKey,
-        hello: { v: 4, suite: 1, roomInstance, deviceId, keyPackage: substitutedKeyPackage },
+        hello: { v: 4, suite: 32, roomInstance, deviceId, keyPackage: substitutedKeyPackage },
         memberBinding: await founderBinding({
           roomId, roomInstance, deviceId, requestId, signaturePublicKey,
           keyPackage: authorizedKeyPackage, roomSecret,
@@ -967,7 +972,7 @@ describe("protocol-v4 Durable Object runtime", () => {
     const deviceId = generateSecureRelayIdV4();
     const connectionId = generateSecureRelayIdV4();
     const requestId = generateSecureRelayIdV4();
-    const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(ML_DSA_44_PUBLIC_KEY_BYTES)));
     const keyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
     const roomSecret = "persisted founder binding secret";
     const binding = await founderBinding({
@@ -977,12 +982,12 @@ describe("protocol-v4 Durable Object runtime", () => {
       deviceId, connectionId, authentication: "invitation",
     }, {
       kind: "setup", requestId, signaturePublicKey,
-      hello: { v: 4, suite: 1, roomInstance, deviceId, keyPackage },
+      hello: { v: 4, suite: 32, roomInstance, deviceId, keyPackage },
       memberBinding: binding,
     }, Date.now());
     if (!created.ok) throw new Error(created.code);
     const tampered = structuredClone(created.state);
-    tampered.members[0].memberBinding.proof = toBase64Url(crypto.getRandomValues(new Uint8Array(64)));
+    tampered.members[0].memberBinding.proof = toBase64Url(crypto.getRandomValues(new Uint8Array(ML_DSA_44_SIGNATURE_BYTES)));
     const auth = await createRoomInvitationAuthV4({
       mode: "setup", roomId, roomInstance, deviceId, connectionId, requestId,
       challenge: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
@@ -1037,15 +1042,15 @@ describe("protocol-v4 Durable Object runtime", () => {
       requestId, challenge,
     };
     const roomSecret = "paid bypass invitation secret";
-    const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const signaturePublicKey = toBase64Url(crypto.getRandomValues(new Uint8Array(ML_DSA_44_PUBLIC_KEY_BYTES)));
     const keyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
     const setupWire = JSON.stringify({
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "setup",
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "setup",
       frame: {
         kind: "setup", requestId,
         signaturePublicKey,
         hello: {
-          v: 4, suite: 1, roomInstance, deviceId,
+          v: 4, suite: 32, roomInstance, deviceId,
           keyPackage,
         },
         memberBinding: await founderBinding({
@@ -1175,12 +1180,12 @@ describe("protocol-v4 Durable Object runtime", () => {
       challenge,
     };
     const roomSecret = "durable invitation secret";
-    const signaturePublicKey = toBase64Url(await getPublicKeyAsync(credentialSeed));
+    const signaturePublicKey = toBase64Url(mlDsa44PublicKeyFromSeed(credentialSeed));
     const keyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(9 * 1024)));
     const setupWire = JSON.stringify({
       kind: "secure-authenticate",
       v: 4,
-      suite: 1,
+      suite: 32,
       mode: "setup",
       frame: {
         kind: "setup",
@@ -1188,7 +1193,7 @@ describe("protocol-v4 Durable Object runtime", () => {
         signaturePublicKey,
         hello: {
           v: 4,
-          suite: 1,
+          suite: 32,
           roomInstance,
           deviceId,
           keyPackage,
@@ -1232,11 +1237,11 @@ describe("protocol-v4 Durable Object runtime", () => {
     const resumeProof = await signSecureDeviceResumeProofV4({
       roomId, roomInstance, deviceId, connectionId: resumeConnectionId,
       requestId: resumeRequestId, challenge: resumeChallenge,
-    }, (bytes) => signAsync(bytes, credentialSeed));
+    }, (bytes) => mlDsa44SignWithSeed(bytes, credentialSeed));
     await room.webSocketMessage(resumedSocket as unknown as WebSocket, JSON.stringify({
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "resume",
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "resume",
       frame: {
-        kind: "resume", v: 4, suite: 1, roomInstance,
+        kind: "resume", v: 4, suite: 32, roomInstance,
         requestId: resumeRequestId, deviceId,
       },
       resumeProof,
@@ -1278,7 +1283,7 @@ describe("protocol-v4 Durable Object runtime", () => {
       relayKind: "commit",
       grant: {
         v: 4,
-        suite: 1,
+        suite: 32,
         roomInstance,
         requestId: generateSecureRelayIdV4(),
         tokenId: generateSecureRelayIdV4(),
@@ -1288,7 +1293,7 @@ describe("protocol-v4 Durable Object runtime", () => {
       },
       envelope: {
         v: 4,
-        suite: 1,
+        suite: 32,
         roomInstance,
         messageId: previewMessageId,
         route: "group",
@@ -1378,12 +1383,12 @@ describe("protocol-v4 Durable Object runtime", () => {
     const expiredProof = await signSecureDeviceResumeProofV4({
       roomId, roomInstance, deviceId, connectionId: expiredConnectionId,
       requestId: expiredRequestId, challenge: expiredChallenge,
-    }, (bytes) => signAsync(bytes, credentialSeed));
+    }, (bytes) => mlDsa44SignWithSeed(bytes, credentialSeed));
     const eventOffset = state.storage.events.length;
     await room.webSocketMessage(expiredSocket as unknown as WebSocket, JSON.stringify({
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "resume",
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "resume",
       frame: {
-        kind: "resume", v: 4, suite: 1, roomInstance,
+        kind: "resume", v: 4, suite: 32, roomInstance,
         requestId: expiredRequestId, deviceId,
       },
       resumeProof: expiredProof,
@@ -1440,15 +1445,15 @@ describe("protocol-v4 Durable Object runtime", () => {
     };
     const credentialSeed = crypto.getRandomValues(new Uint8Array(32));
     const roomSecret = "secure invitation secret";
-    const signaturePublicKey = toBase64Url(await getPublicKeyAsync(credentialSeed));
+    const signaturePublicKey = toBase64Url(mlDsa44PublicKeyFromSeed(credentialSeed));
     const keyPackage = toBase64Url(crypto.getRandomValues(new Uint8Array(96)));
     const secureWire = JSON.stringify({
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "setup",
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "setup",
       frame: {
         kind: "setup", requestId,
         signaturePublicKey,
         hello: {
-          v: 4, suite: 1, roomInstance, deviceId,
+          v: 4, suite: 32, roomInstance, deviceId,
           keyPackage,
         },
         memberBinding: await founderBinding({

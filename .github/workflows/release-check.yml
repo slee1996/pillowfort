@@ -175,7 +175,7 @@ jobs:
         with:
           name: rustsec-locked-provider
           path: ${{ runner.temp }}/pillowfort-rustsec.json
-      - name: Verify the pinned native provider against RFC 9180
+      - name: Verify the pinned native PQ provider (X-Wing + ML-DSA-44 + HPKE)
         run: |
           rustup toolchain install 1.94.1 --profile minimal
-          cargo +1.94.1 test --locked --manifest-path crypto/openmls-wasm/Cargo.toml --test hpke_suite1
+          cargo +1.94.1 test --locked --manifest-path crypto/openmls-wasm/Cargo.toml --test hpke_pq_suite

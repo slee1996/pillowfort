@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ML_DSA_44_PUBLIC_KEY_BYTES, ML_DSA_44_SIGNATURE_BYTES } from "../src/mlDsa44";
 import { toBase64Url } from "../src/roomAuth";
 import { ROOM_INVITATION_AUTH_KDF_V4 } from "../src/roomInvitationAuthV4";
 import { roomInvitationKeyPackageDigestV4 } from "../src/roomInvitationMemberBindingV4";
@@ -23,7 +24,7 @@ const keyPackage = toBase64Url(new Uint8Array([1, 2, 3]));
 const payload = toBase64Url(new Uint8Array([4, 5, 6]));
 const grant = {
   v: 4 as const,
-  suite: 1 as const,
+  suite: 32 as const,
   roomInstance,
   requestId,
   tokenId,
@@ -33,7 +34,7 @@ const grant = {
 };
 const relayEnvelope = {
   v: 4 as const,
-  suite: 1 as const,
+  suite: 32 as const,
   roomInstance,
   messageId: id(6),
   route: "group" as const,
@@ -43,10 +44,10 @@ const auth = {
   v: 4,
   kdf: ROOM_INVITATION_AUTH_KDF_V4,
   challenge,
-  proof: toBase64Url(new Uint8Array(64).fill(5)),
-  publicKey: toBase64Url(new Uint8Array(32).fill(6)),
+  proof: toBase64Url(new Uint8Array(ML_DSA_44_SIGNATURE_BYTES).fill(5)),
+  publicKey: toBase64Url(new Uint8Array(ML_DSA_44_PUBLIC_KEY_BYTES).fill(6)),
 };
-const signaturePublicKey = toBase64Url(new Uint8Array(32).fill(7));
+const signaturePublicKey = toBase64Url(new Uint8Array(ML_DSA_44_PUBLIC_KEY_BYTES).fill(7));
 
 async function binding(mode: "founder" | "admission") {
   return {
@@ -59,7 +60,7 @@ async function binding(mode: "founder" | "admission") {
     admissionId: requestId,
     signaturePublicKey,
     keyPackageDigest: await roomInvitationKeyPackageDigestV4(keyPackage),
-    proof: toBase64Url(new Uint8Array(64).fill(8)),
+    proof: toBase64Url(new Uint8Array(ML_DSA_44_SIGNATURE_BYTES).fill(8)),
   };
 }
 
@@ -90,7 +91,7 @@ describe("authenticated host path", () => {
     expect(acknowledgeHostPath(fresh, deviceId, connectionId, nonce, 28001)).toBe(fresh);
     expect(acknowledgeHostPath(retry, deviceId, connectionId, nonce, 28000)).toBe(retry);
     expect(advanceHostPath(retry, 28000, () => another)).toBeNull();
-    const frame = { kind: "secure-server", type: "host-path-probe", v: 4, suite: 1, nonce };
+    const frame = { kind: "secure-server", type: "host-path-probe", v: 4, suite: 32, nonce };
     expect(parseSecureServerFrameV4(frame)).toEqual(frame);
     expect(parseSecureServerFrameV4({ ...frame, nonce: nonce + "=" })).toBeNull();
     expect(isHostPathReply({ kind: "host-path-reply", nonce })).toBe(true);
@@ -100,15 +101,15 @@ describe("authenticated host path", () => {
 
 describe("protocol-v4 transport frames", () => {
   test("strictly parses setup authentication and challenge frames", async () => {
-    const challengeFrame = { kind: "secure-auth-challenge", v: 4, suite: 1, connectionId, challenge, roomInstance: null };
+    const challengeFrame = { kind: "secure-auth-challenge", v: 4, suite: 32, connectionId, challenge, roomInstance: null };
     expect(parseSecureAuthChallengeFrameV4(challengeFrame)).toEqual(challengeFrame);
     expect(parseSecureAuthChallengeFrameV4({ ...challengeFrame, extra: true })).toBeNull();
 
     const setup = {
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "setup",
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "setup",
       frame: {
         kind: "setup", requestId, signaturePublicKey,
-        hello: { v: 4, suite: 1, roomInstance, deviceId, keyPackage },
+        hello: { v: 4, suite: 32, roomInstance, deviceId, keyPackage },
         memberBinding: await binding("founder"),
       },
       auth,
@@ -135,10 +136,10 @@ describe("protocol-v4 transport frames", () => {
 
   test("forbids auth fields in the wrong mode and malformed server effects", async () => {
     const join = {
-      kind: "secure-authenticate", v: 4, suite: 1, mode: "join",
+      kind: "secure-authenticate", v: 4, suite: 32, mode: "join",
       frame: {
         kind: "join", requestId, signaturePublicKey,
-        hello: { v: 4, suite: 1, roomInstance, deviceId, keyPackage },
+        hello: { v: 4, suite: 32, roomInstance, deviceId, keyPackage },
         memberBinding: await binding("admission"),
       },
       auth: { ...auth, publicKey: undefined },
@@ -148,7 +149,7 @@ describe("protocol-v4 transport frames", () => {
     expect(parseSecureAuthenticateFrameV4({ ...join, auth: joinAuth })).not.toBeNull();
 
     const accepted = {
-      kind: "secure-server", v: 4, suite: 1, type: "application-result",
+      kind: "secure-server", v: 4, suite: 32, type: "application-result",
       messageId: requestId, logicalOrder: 1, result: "accepted", reason: null,
     };
     expect(parseSecureServerFrameV4(accepted)).toEqual(accepted);
@@ -158,22 +159,22 @@ describe("protocol-v4 transport frames", () => {
       ...accepted, result: "rejected", reason: "grant-expired",
     })).not.toBeNull();
     expect(parseSecureServerFrameV4({
-      kind: "secure-server", v: 4, suite: 1, type: "frame-accepted", messageId: requestId,
+      kind: "secure-server", v: 4, suite: 32, type: "frame-accepted", messageId: requestId,
     })).not.toBeNull();
-    expect(parseSecureServerFrameV4({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "wat" })).toBeNull();
+    expect(parseSecureServerFrameV4({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "wat" })).toBeNull();
 
     const founderBinding = await binding("founder");
     const authenticatedJoin = {
-      kind: "secure-server", v: 4, suite: 1, type: "authenticated", mode: "join",
+      kind: "secure-server", v: 4, suite: 32, type: "authenticated", mode: "join",
       roomInstance, deviceId, status: "pending", founderBinding,
     };
     expect(parseSecureServerFrameV4(authenticatedJoin)).toEqual(authenticatedJoin);
     expect(parseSecureServerFrameV4({ ...authenticatedJoin, founderBinding: undefined })).toBeNull();
     const admissionBinding = await binding("admission");
     const delivery = {
-      kind: "secure-server", v: 4, suite: 1, type: "deliver-key-package",
+      kind: "secure-server", v: 4, suite: 32, type: "deliver-key-package",
       fromDeviceId: deviceId, admissionId: requestId,
-      hello: { v: 4, suite: 1, roomInstance, deviceId, keyPackage },
+      hello: { v: 4, suite: 32, roomInstance, deviceId, keyPackage },
       memberBinding: admissionBinding,
     };
     expect(parseSecureServerFrameV4(delivery)).toEqual(delivery);
@@ -193,7 +194,7 @@ describe("protocol-v4 transport frames", () => {
     const commitPreview = {
       kind: "secure-server" as const,
       v: 4 as const,
-      suite: 1 as const,
+      suite: 32 as const,
       type: "commit-preview" as const,
       fromDeviceId: deviceId,
       frame: commit,
@@ -229,7 +230,7 @@ describe("protocol-v4 transport frames", () => {
     const transferPreview = {
       kind: "secure-server" as const,
       v: 4 as const,
-      suite: 1 as const,
+      suite: 32 as const,
       type: "application-preview" as const,
       fromDeviceId: deviceId,
       frame: transfer,
@@ -244,7 +245,7 @@ describe("protocol-v4 transport frames", () => {
     const rejected = {
       kind: "secure-server" as const,
       v: 4 as const,
-      suite: 1 as const,
+      suite: 32 as const,
       type: "commit-rejected" as const,
       messageId: relayEnvelope.messageId,
       reason: "approval-expired" as const,
@@ -260,7 +261,7 @@ describe("protocol-v4 transport frames", () => {
     const snapshot = {
       kind: "secure-server" as const,
       v: 4 as const,
-      suite: 1 as const,
+      suite: 32 as const,
       type: "room-state-snapshot" as const,
       hostDeviceId: deviceId,
       members: [

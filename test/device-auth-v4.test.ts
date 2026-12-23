@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
+import {
+  ML_DSA_44_PUBLIC_KEY_BYTES,
+  mlDsa44PublicKeyFromSeed,
+  mlDsa44SignWithSeed,
+} from "../src/mlDsa44";
 import {
   secureDeviceResumeProofBytesV4,
   signSecureDeviceResumeProofV4,
@@ -23,10 +27,10 @@ const CONTEXT = {
 describe("protocol-v4 device resume authentication", () => {
   it("binds proof of the MLS credential key to room, socket, request, and challenge", async () => {
     const secret = new Uint8Array(32).fill(9);
-    const publicKey = toBase64Url(await getPublicKeyAsync(secret));
+    const publicKey = toBase64Url(mlDsa44PublicKeyFromSeed(secret));
     const proof = await signSecureDeviceResumeProofV4(
       CONTEXT,
-      (bytes) => signAsync(bytes, secret),
+      (bytes) => mlDsa44SignWithSeed(bytes, secret),
     );
 
     expect(await verifySecureDeviceResumeProofV4(CONTEXT, proof, publicKey)).toBe(true);
@@ -47,10 +51,10 @@ describe("protocol-v4 device resume authentication", () => {
 
   it("rejects malformed encodings, wrong keys, and noncanonical room flags", async () => {
     const secret = new Uint8Array(32).fill(11);
-    const proof = await signSecureDeviceResumeProofV4(CONTEXT, (bytes) => signAsync(bytes, secret));
-    expect(await verifySecureDeviceResumeProofV4(CONTEXT, proof, encoded(32, 12))).toBe(false);
-    expect(await verifySecureDeviceResumeProofV4(CONTEXT, `${proof}=`, toBase64Url(await getPublicKeyAsync(secret)))).toBe(false);
-    expect(await verifySecureDeviceResumeProofV4({ ...CONTEXT, roomId: " Fort-1 " }, proof, encoded(32, 12))).toBe(false);
+    const proof = await signSecureDeviceResumeProofV4(CONTEXT, (bytes) => mlDsa44SignWithSeed(bytes, secret));
+    expect(await verifySecureDeviceResumeProofV4(CONTEXT, proof, encoded(ML_DSA_44_PUBLIC_KEY_BYTES, 12))).toBe(false);
+    expect(await verifySecureDeviceResumeProofV4(CONTEXT, `${proof}=`, toBase64Url(mlDsa44PublicKeyFromSeed(secret)))).toBe(false);
+    expect(await verifySecureDeviceResumeProofV4({ ...CONTEXT, roomId: " Fort-1 " }, proof, encoded(ML_DSA_44_PUBLIC_KEY_BYTES, 12))).toBe(false);
     expect(() => secureDeviceResumeProofBytesV4({ ...CONTEXT, requestId: "short" })).toThrow(TypeError);
   });
 });

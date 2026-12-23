@@ -1217,7 +1217,7 @@ async function guestBackpressure(browser: Browser) {
         const f = JSON.parse(message.toString());
         if (armed && !cutAt && f.kind === "delivery-ack") {
           cutAt = Date.now();
-          socket.send(JSON.stringify({ kind: "secure-server", v: 4, suite: 1, type: "error", code: "rate-limited" }));
+          socket.send(JSON.stringify({ kind: "secure-server", v: 4, suite: 32, type: "error", code: "rate-limited" }));
           socket.close({ code: 1008, reason: "rate limit exceeded" });
           remote.close();
           return;

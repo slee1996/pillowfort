@@ -1,4 +1,4 @@
-import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
+import { mlDsa44PublicKeyFromSeed, mlDsa44SignWithSeed } from "../mlDsa44";
 import { deriveParticipantKey } from "./keyDerivation";
 import {
   ROOM_INVITATION_AUTH_PUBLIC_KEY_BYTES_V4,
@@ -75,7 +75,7 @@ export async function secureRoomInvitationSafetyCodeV4(
   const seed = await deriveInvitationSeed(roomId, roomSecret);
   let publicKeyBytes: Uint8Array | null = null;
   try {
-    publicKeyBytes = await getPublicKeyAsync(seed);
+    publicKeyBytes = mlDsa44PublicKeyFromSeed(seed);
     return await secureRoomSafetyCodeV4({
       roomId,
       roomInstance,
@@ -92,9 +92,13 @@ export async function createRoomInvitationAuthV4(
   roomSecret: string,
 ): Promise<RoomInvitationAuthPayloadV4> {
   const seed = await deriveInvitationSeed(context.roomId, roomSecret);
+  let publicKeyBytes: Uint8Array | null = null;
+  let signatureBytes: Uint8Array | null = null;
   try {
-    const publicKey = toBase64Url(await getPublicKeyAsync(seed));
-    const proof = toBase64Url(await signAsync(roomInvitationAuthProofBytesV4(context, publicKey), seed));
+    publicKeyBytes = mlDsa44PublicKeyFromSeed(seed);
+    const publicKey = toBase64Url(publicKeyBytes);
+    signatureBytes = mlDsa44SignWithSeed(roomInvitationAuthProofBytesV4(context, publicKey), seed);
+    const proof = toBase64Url(signatureBytes);
     return {
       v: 4,
       kdf: ROOM_INVITATION_AUTH_KDF_V4,
@@ -103,6 +107,8 @@ export async function createRoomInvitationAuthV4(
       ...(context.mode === "setup" && { publicKey }),
     };
   } finally {
+    publicKeyBytes?.fill(0);
+    signatureBytes?.fill(0);
     seed.fill(0);
   }
 }
@@ -112,14 +118,17 @@ export async function createRoomInvitationMemberBindingV4(
   roomSecret: string,
 ): Promise<RoomInvitationMemberBindingV4> {
   const seed = await deriveInvitationSeed(context.roomId, roomSecret);
+  let signatureBytes: Uint8Array | null = null;
   try {
+    signatureBytes = mlDsa44SignWithSeed(roomInvitationMemberBindingProofBytesV4(context), seed);
     return {
       v: 4,
       kdf: ROOM_INVITATION_AUTH_KDF_V4,
       ...context,
-      proof: toBase64Url(await signAsync(roomInvitationMemberBindingProofBytesV4(context), seed)),
+      proof: toBase64Url(signatureBytes),
     };
   } finally {
+    signatureBytes?.fill(0);
     seed.fill(0);
   }
 }
@@ -130,14 +139,17 @@ export async function verifyRoomInvitationMemberBindingWithSecretV4(options: {
   roomSecret: string;
 }): Promise<boolean> {
   const seed = await deriveInvitationSeed(options.expected.roomId, options.roomSecret);
+  let publicKeyBytes: Uint8Array | null = null;
   try {
-    const invitationPublicKey = toBase64Url(await getPublicKeyAsync(seed));
+    publicKeyBytes = mlDsa44PublicKeyFromSeed(seed);
+    const invitationPublicKey = toBase64Url(publicKeyBytes);
     return verifyRoomInvitationMemberBindingV4({
       binding: options.binding,
       invitationPublicKey,
       expected: options.expected,
     });
   } finally {
+    publicKeyBytes?.fill(0);
     seed.fill(0);
   }
 }

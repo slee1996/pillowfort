@@ -1,4 +1,8 @@
-import { verifyAsync } from "@noble/ed25519";
+import {
+  ML_DSA_44_PUBLIC_KEY_BYTES,
+  ML_DSA_44_SIGNATURE_BYTES,
+  mlDsa44Verify,
+} from "./mlDsa44";
 import {
   SECURE_DEVICE_ID_BYTES,
   SECURE_MESSAGE_ID_BYTES,
@@ -14,8 +18,8 @@ export const MAX_SECURE_DRAW_POINTS = 128;
 export const MAX_SECURE_SNAPSHOT_MESSAGES = 16;
 export const MAX_SECURE_SNAPSHOT_DRAWINGS = 16;
 export const MAX_SECURE_SEEN_EVENT_IDS = 1024;
-export const SECURE_APPLICATION_EVENT_SIGNATURE_BYTES = 64;
-export const SECURE_APPLICATION_EVENT_PUBLIC_KEY_BYTES = 32;
+export const SECURE_APPLICATION_EVENT_SIGNATURE_BYTES = ML_DSA_44_SIGNATURE_BYTES;
+export const SECURE_APPLICATION_EVENT_PUBLIC_KEY_BYTES = ML_DSA_44_PUBLIC_KEY_BYTES;
 export const SECURE_COMMITMENT_BYTES = 32;
 export const SECURE_REVEAL_NONCE_BYTES = 32;
 
@@ -225,7 +229,7 @@ export interface SecureApplicationEventValidationOptionsV4 {
   expectedRoomInstance?: string;
 }
 
-/** The MLS adapter signs with the Ed25519 credential key without exporting it. */
+/** The MLS adapter signs with the ML-DSA-44 credential key without exporting it. */
 export type SecureApplicationEventSignerV4 = (signingBytes: Uint8Array) => Promise<Uint8Array | string>;
 
 function hasValidUnicode(value: string): boolean {
@@ -786,7 +790,7 @@ export async function signSecureApplicationEventV4(
       ? produced
       : produced instanceof Uint8Array ? encodeBase64Url(produced) : "";
     if (!isFixedBase64Url(signature, SECURE_APPLICATION_EVENT_SIGNATURE_BYTES)) {
-      throw new TypeError("MLS credential signer returned an invalid Ed25519 signature");
+      throw new TypeError("MLS credential signer returned an invalid ML-DSA-44 signature");
     }
     return { ...ownedEvent, signature };
   } finally {
@@ -825,7 +829,7 @@ export async function verifySecureApplicationEventV4(
     return false;
   }
   try {
-    return await verifyAsync(signature, bytes, key, { zip215: false });
+    return mlDsa44Verify(signature, bytes, key);
   } catch {
     return false;
   } finally {

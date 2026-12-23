@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
+import { ML_DSA_44_SIGNATURE_BYTES, mlDsa44PublicKeyFromSeed, mlDsa44SignWithSeed } from "../src/mlDsa44";
 import { canonicalBase64UrlV4, signSecureApplicationEventV4 } from "../src/applicationEventsV4";
 import {
   SECURE_ACTIVE_DISCONNECT_GRACE_MS_V4,
@@ -60,8 +60,8 @@ function envelope(
   to?: string,
 ): SecureRelayEnvelopeV4 {
   return to === undefined
-    ? { v: 4, suite: 1, roomInstance, messageId, route, payload }
-    : { v: 4, suite: 1, roomInstance, messageId, route, to, payload };
+    ? { v: 4, suite: 32, roomInstance, messageId, route, payload }
+    : { v: 4, suite: 32, roomInstance, messageId, route, to, payload };
 }
 
 interface DeviceRecord {
@@ -81,7 +81,7 @@ async function makeDevice(ids: ReturnType<typeof makeIds>, index: number): Promi
   const secretKey = new Uint8Array(32);
   secretKey[0] = (index & 0xff) || 1;
   secretKey[31] = ((index * 37) & 0xff) || 7;
-  const publicKey = canonicalBase64UrlV4(await getPublicKeyAsync(secretKey));
+  const publicKey = canonicalBase64UrlV4(mlDsa44PublicKeyFromSeed(secretKey));
   return {
     deviceId: ids(),
     secretKey,
@@ -113,7 +113,7 @@ async function makeBinding(
     admissionId,
     signaturePublicKey: device.publicKey,
     keyPackageDigest: await roomInvitationKeyPackageDigestV4(device.keyPackage),
-    proof: ids(64),
+    proof: ids(ML_DSA_44_SIGNATURE_BYTES),
   };
 }
 
@@ -237,7 +237,7 @@ async function runSeededFuzz(seed: number, steps: number) {
       signaturePublicKey: founder.publicKey,
       hello: {
         v: 4,
-        suite: 1,
+        suite: 32,
         roomInstance,
         deviceId: founder.deviceId,
         keyPackage: founder.keyPackage,
@@ -342,7 +342,7 @@ async function runSeededFuzz(seed: number, steps: number) {
           reduceSecureRelayV4(
             state,
             actorFor(m.deviceId),
-            { kind: "delivery-ack", v: 4, suite: 1, roomInstance, requestId: ids(), lastMessageId: targetId },
+            { kind: "delivery-ack", v: 4, suite: 32, roomInstance, requestId: ids(), lastMessageId: targetId },
             { now, nextGrantTokenId: ids() },
           ),
         );
@@ -363,7 +363,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               requestId: reqId,
               ...(hostMember.joinedOrder > 1 && { expectedHostId: hostMember.deviceId }),
               signaturePublicKey: joiner.publicKey,
-              hello: { v: 4, suite: 1, roomInstance, deviceId: joiner.deviceId, keyPackage: joiner.keyPackage },
+              hello: { v: 4, suite: 32, roomInstance, deviceId: joiner.deviceId, keyPackage: joiner.keyPackage },
               memberBinding: await makeBinding("admission", roomInstance, joiner, reqId, ids),
             },
             { now, nextGrantTokenId: ids() },
@@ -394,7 +394,7 @@ async function runSeededFuzz(seed: number, steps: number) {
                 requestId: reqId,
                 ...(hostMember && hostMember.joinedOrder > 1 && { expectedHostId: hostMember.deviceId }),
                 signaturePublicKey: spoof.publicKey,
-                hello: { v: 4, suite: 1, roomInstance, deviceId: spoof.deviceId, keyPackage: spoof.keyPackage },
+                hello: { v: 4, suite: 32, roomInstance, deviceId: spoof.deviceId, keyPackage: spoof.keyPackage },
                 memberBinding: await makeBinding("admission", roomInstance, spoof, reqId, ids),
               },
               { now, nextGrantTokenId: ids() },
@@ -429,7 +429,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               reduceSecureRelayV4(
                 state,
                 actorFor(hostMember.deviceId),
-                { kind: "order-request", v: 4, suite: 1, roomInstance, requestId: ids() },
+                { kind: "order-request", v: 4, suite: 32, roomInstance, requestId: ids() },
                 { now, nextGrantTokenId: ids() },
               ),
             );
@@ -470,7 +470,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               reduceSecureRelayV4(
                 state,
                 actorFor(hostMember.deviceId),
-                { kind: "order-request", v: 4, suite: 1, roomInstance, requestId: ids() },
+                { kind: "order-request", v: 4, suite: 32, roomInstance, requestId: ids() },
                 { now, nextGrantTokenId: ids() },
               ),
             );
@@ -499,7 +499,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               {
                 kind: "activate",
                 v: 4,
-                suite: 1,
+                suite: 32,
                 roomInstance,
                 requestId: ids(),
                 deviceId: p.deviceId,
@@ -524,7 +524,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               {
                 kind: "cancel-admission",
                 v: 4,
-                suite: 1,
+                suite: 32,
                 roomInstance,
                 requestId: ids(),
                 deviceId: p.deviceId,
@@ -562,7 +562,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               reduceSecureRelayV4(
                 state,
                 actorFor(hostMember.deviceId),
-                { kind: "order-request", v: 4, suite: 1, roomInstance, requestId: ids() },
+                { kind: "order-request", v: 4, suite: 32, roomInstance, requestId: ids() },
                 { now, nextGrantTokenId: ids() },
               ),
             );
@@ -577,7 +577,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               {
                 kind: "retire-member",
                 v: 4,
-                suite: 1,
+                suite: 32,
                 roomInstance,
                 requestId: ids(),
                 deviceId: zombie.deviceId,
@@ -606,7 +606,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               {
                 kind: "application-decision",
                 v: 4,
-                suite: 1,
+                suite: 32,
                 roomInstance,
                 requestId: ids(),
                 messageId: pending.frame.envelope.messageId,
@@ -630,7 +630,7 @@ async function runSeededFuzz(seed: number, steps: number) {
             {
               kind: "commit-decision",
               v: 4,
-              suite: 1,
+              suite: 32,
               roomInstance,
               requestId: ids(),
               messageId: pending.frame.envelope.messageId,
@@ -651,7 +651,7 @@ async function runSeededFuzz(seed: number, steps: number) {
             reduceSecureRelayV4(
               state,
               actorFor(target.deviceId),
-              { kind: "order-request", v: 4, suite: 1, roomInstance, requestId: ids() },
+              { kind: "order-request", v: 4, suite: 32, roomInstance, requestId: ids() },
               { now, nextGrantTokenId: ids() },
             ),
           );
@@ -666,7 +666,7 @@ async function runSeededFuzz(seed: number, steps: number) {
           reduceSecureRelayV4(
             state,
             actorFor(requester.deviceId),
-            { kind: "order-request", v: 4, suite: 1, roomInstance, requestId: ids() },
+            { kind: "order-request", v: 4, suite: 32, roomInstance, requestId: ids() },
             { now, nextGrantTokenId: ids() },
           ),
         );
@@ -682,7 +682,7 @@ async function runSeededFuzz(seed: number, steps: number) {
         const isHost = g.deviceId === state.hostDeviceId;
         const transfer = state.pendingHostTransfer;
 
-        // Preauthorized automatic host succession response (real Ed25519 signature).
+        // Preauthorized automatic host succession response (real ML-DSA-44 signature).
         if (transfer?.policyEventId && transfer.targetDeviceId === g.deviceId && now < transfer.expiresAt) {
           const respondToSuccession = async () => {
             const action: "accept" | "reject" = rng() < 0.7 ? "accept" : "reject";
@@ -701,7 +701,7 @@ async function runSeededFuzz(seed: number, steps: number) {
                   authorizationId: transfer.authorizationId,
                 },
               },
-              (bytes) => signAsync(bytes, holderRec.secretKey),
+              async (bytes) => mlDsa44SignWithSeed(bytes, holderRec.secretKey),
             );
             const frame: SecureClientFrameV4 = {
               kind: "relay",
@@ -741,9 +741,9 @@ async function runSeededFuzz(seed: number, steps: number) {
                     authorizationId: transfer.authorizationId,
                   },
                 },
-                (bytes) => signAsync(bytes, holderRec.secretKey),
+                async (bytes) => mlDsa44SignWithSeed(bytes, holderRec.secretKey),
               );
-              const badEvent = wrongPolicy ? signed : { ...signed, signature: ids(64) };
+              const badEvent = wrongPolicy ? signed : { ...signed, signature: ids(ML_DSA_44_SIGNATURE_BYTES) };
               await applyTransition(
                 wrongPolicy ? "adv-wrong-policy-id" : "adv-forged-succession-sig",
                 () =>
@@ -785,7 +785,7 @@ async function runSeededFuzz(seed: number, steps: number) {
                     authorizationId: transfer.authorizationId,
                   },
                 },
-                (bytes) => signAsync(bytes, impRec.secretKey),
+                async (bytes) => mlDsa44SignWithSeed(bytes, impRec.secretKey),
               );
               await applyTransition(
                 "adv-wrong-succession-target",
@@ -843,7 +843,7 @@ async function runSeededFuzz(seed: number, steps: number) {
                   logicalOrder: g.logicalOrder,
                   content: { type: "host-succession-policy", deviceIds: eligibleIds },
                 },
-                (bytes) => signAsync(bytes, holderRec.secretKey),
+                async (bytes) => mlDsa44SignWithSeed(bytes, holderRec.secretKey),
               );
               const frame: SecureClientFrameV4 = {
                 kind: "relay",
@@ -948,7 +948,7 @@ async function runSeededFuzz(seed: number, steps: number) {
             {
               kind: "authorize-host-transfer",
               v: 4,
-              suite: 1,
+              suite: 32,
               roomInstance,
               requestId: ids(),
               deviceId: targetId,
@@ -1011,7 +1011,7 @@ async function runSeededFuzz(seed: number, steps: number) {
           reduceSecureRelayV4(
             state,
             { deviceId: m.deviceId, connectionId: freshConn, authentication: "device" },
-            { kind: "resume", v: 4, suite: 1, roomInstance, requestId: reqId, deviceId: m.deviceId },
+            { kind: "resume", v: 4, suite: 32, roomInstance, requestId: reqId, deviceId: m.deviceId },
             { now, nextGrantTokenId: ids() },
           ),
         );
@@ -1041,7 +1041,7 @@ async function runSeededFuzz(seed: number, steps: number) {
                 {
                   kind: "resume-complete",
                   v: 4,
-                  suite: 1,
+                  suite: 32,
                   roomInstance,
                   requestId: ids(),
                   lastMessageId: rec.capturedReplayEnd!,
@@ -1059,7 +1059,7 @@ async function runSeededFuzz(seed: number, steps: number) {
             reduceSecureRelayV4(
               state,
               { deviceId: m.deviceId, connectionId: freshConn, authentication: "device" },
-              { kind: "resume", v: 4, suite: 1, roomInstance, requestId: ids(), deviceId: m.deviceId },
+              { kind: "resume", v: 4, suite: 32, roomInstance, requestId: ids(), deviceId: m.deviceId },
               { now, nextGrantTokenId: ids() },
             ),
           );
@@ -1071,7 +1071,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               {
                 kind: "resume-complete",
                 v: 4,
-                suite: 1,
+                suite: 32,
                 roomInstance,
                 requestId: ids(),
                 lastMessageId: currentEnd,
@@ -1103,7 +1103,7 @@ async function runSeededFuzz(seed: number, steps: number) {
                 requestId: reqId,
                 expectedHostId: founder.deviceId,
                 signaturePublicKey: spoof.publicKey,
-                hello: { v: 4, suite: 1, roomInstance, deviceId: spoof.deviceId, keyPackage: spoof.keyPackage },
+                hello: { v: 4, suite: 32, roomInstance, deviceId: spoof.deviceId, keyPackage: spoof.keyPackage },
                 memberBinding: await makeBinding("admission", roomInstance, spoof, reqId, ids),
               },
               { now, nextGrantTokenId: ids() },
@@ -1127,7 +1127,7 @@ async function runSeededFuzz(seed: number, steps: number) {
               {
                 kind: "activate",
                 v: 4,
-                suite: 1,
+                suite: 32,
                 roomInstance,
                 requestId: ids(),
                 deviceId: p.deviceId,
@@ -1152,7 +1152,7 @@ async function runSeededFuzz(seed: number, steps: number) {
             reduceSecureRelayV4(
               state,
               { deviceId: p.deviceId, connectionId: ids(), authentication: "device" },
-              { kind: "resume", v: 4, suite: 1, roomInstance, requestId: ids(), deviceId: p.deviceId },
+              { kind: "resume", v: 4, suite: 32, roomInstance, requestId: ids(), deviceId: p.deviceId },
               { now, nextGrantTokenId: ids() },
             ),
           { expectReject: true },
@@ -1171,7 +1171,7 @@ async function runSeededFuzz(seed: number, steps: number) {
             reduceSecureRelayV4(
               state,
               { deviceId: m.deviceId, connectionId: ids(), authentication: "device" },
-              { kind: "resume", v: 4, suite: 1, roomInstance, requestId: ids(), deviceId: m.deviceId },
+              { kind: "resume", v: 4, suite: 32, roomInstance, requestId: ids(), deviceId: m.deviceId },
               { now, nextGrantTokenId: ids() },
             ),
           { expectReject: true },
